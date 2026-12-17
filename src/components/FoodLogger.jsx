@@ -5,6 +5,7 @@ import { calculateRecipePortion } from '../utils/coachingEngine';
 import {
   parseVoiceMealHybrid,
   loadGeminiApiKey,
+  loadGeminiModel,
 } from '../utils/voiceMealParser';
 
 const MEAL_SLOTS = ['Frühstück', 'Mittagessen', 'Pre-Workout', 'Post-Workout', 'Abendessen', 'Snack'];
@@ -39,6 +40,7 @@ const FoodLogger = () => {
   const recognitionRef = useRef(null);
 
   const hasGeminiKey = Boolean(loadGeminiApiKey());
+  const activeGeminiModel = loadGeminiModel();
   const speechSupported =
     typeof window !== 'undefined' &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -375,7 +377,7 @@ const FoodLogger = () => {
                       : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
                   }`}
                 >
-                  {hasGeminiKey ? '✨ Gemini 2.5 Flash aktiv' : '⚡ Lokal + Open Food Facts'}
+                  {hasGeminiKey ? `✨ ${activeGeminiModel} aktiv` : '⚡ Lokal + Open Food Facts'}
                 </span>
               </div>
 

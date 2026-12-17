@@ -15,6 +15,8 @@ import {
 import {
   loadGeminiApiKey,
   saveGeminiApiKey,
+  loadGeminiModel,
+  saveGeminiModel,
   testGeminiApiKey,
 } from '../utils/voiceMealParser';
 
@@ -23,6 +25,7 @@ const Settings = () => {
   const { isDarkMode, toggleTheme } = useTheme();
   const [config, setConfig] = useState(() => loadSyncConfig());
   const [geminiKey, setGeminiKey] = useState(() => loadGeminiApiKey());
+  const [geminiModel, setGeminiModel] = useState(() => loadGeminiModel());
   const [geminiSavedMsg, setGeminiSavedMsg] = useState('');
   const [testingGemini, setTestingGemini] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -171,7 +174,7 @@ const Settings = () => {
               🎤 Voice-to-Macros KI (Gemini API)
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Optionaler Gemini API-Key für freie Spracheingabe via <code>gemini-2.5-flash</code>. Wird <strong>ausschließlich lokal</strong> im Browser gespeichert (nie im Git-Repo oder Backup).
+              Optionaler Gemini API-Key für freie Spracheingabe via <code>{geminiModel}</code>. Wird <strong>ausschließlich lokal</strong> im Browser gespeichert (nie im Git-Repo oder Backup).
             </p>
           </div>
           <span
@@ -215,13 +218,22 @@ const Settings = () => {
             onChange={(e) => setGeminiKey(e.target.value)}
             className="flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
           />
+          <input
+            type="text"
+            placeholder="Modell (z. B. gemini-3.5-flash)"
+            value={geminiModel}
+            onChange={(e) => setGeminiModel(e.target.value)}
+            className="w-48 px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+          />
           <button
             type="button"
             onClick={() => {
               saveGeminiApiKey(geminiKey);
+              const savedModel = saveGeminiModel(geminiModel);
+              setGeminiModel(savedModel);
               setGeminiSavedMsg(
                 geminiKey.trim()
-                  ? '✅ Gemini API-Key lokal gespeichert – KI-Voice-Parser ist aktiv.'
+                  ? `✅ Gemini API-Key & Modell (${savedModel}) lokal gespeichert.`
                   : 'ℹ️ Gemini API-Key entfernt – lokaler Parser + Open Food Facts aktiv.'
               );
             }}
@@ -234,9 +246,11 @@ const Settings = () => {
             disabled={testingGemini || !geminiKey.trim()}
             onClick={async () => {
               saveGeminiApiKey(geminiKey);
+              const savedModel = saveGeminiModel(geminiModel);
               setTestingGemini(true);
-              setGeminiSavedMsg('⏳ Teste Verbindung zu Gemini 2.5 Flash...');
-              const res = await testGeminiApiKey(geminiKey);
+              setGeminiSavedMsg(`⏳ Teste Verbindung zu ${savedModel}...`);
+              const res = await testGeminiApiKey(geminiKey, savedModel);
+              if (res.model) setGeminiModel(res.model);
               setTestingGemini(false);
               setGeminiSavedMsg(res.ok ? res.message : `❌ ${res.message}`);
             }}

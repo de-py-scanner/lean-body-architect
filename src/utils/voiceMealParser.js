@@ -11,6 +11,22 @@
 import { searchOpenFoodFacts } from './openFoodFacts';
 
 const GEMINI_KEY_STORAGE = 'lba_gemini_api_key';
+const GEMINI_MODEL_STORAGE = 'lba_gemini_model';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+
+export const loadGeminiModel = () => {
+  try {
+    return (localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
+  } catch {
+    return DEFAULT_GEMINI_MODEL;
+  }
+};
+
+export const saveGeminiModel = (model) => {
+  const clean = String(model || '').trim() || DEFAULT_GEMINI_MODEL;
+  localStorage.setItem(GEMINI_MODEL_STORAGE, clean);
+  return clean;
+};
 
 export const loadGeminiApiKey = () => {
   try {
@@ -30,17 +46,46 @@ export const saveGeminiApiKey = (apiKey) => {
   return clean;
 };
 
+const discoverAvailableFlashModel = async (key) => {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const models = (data.models || [])
+      .filter(
+        (m) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          /gemini/i.test(m.name || '')
+      )
+      .map((m) => m.name.replace(/^models\//, ''));
+
+    // Prefer newest flash model (e.g. gemini-3.5-flash, gemini-3.0-flash, etc.)
+    const flashModels = models.filter((name) => /flash/i.test(name) && !/lite|8b|thinking/i.test(name));
+    const candidates = flashModels.length > 0 ? flashModels : models;
+    candidates.sort().reverse();
+    return candidates[0] || null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * Live connectivity test for a user's Gemini API key (gemini-2.5-flash)
+ * Live connectivity test for a user's Gemini API key (default: gemini-3.5-flash)
+ * Auto-discovers an available Flash model if the configured slug returns 404.
  */
-export const testGeminiApiKey = async (apiKey) => {
+export const testGeminiApiKey = async (apiKey, modelOverride = null) => {
   const key = String(apiKey || loadGeminiApiKey()).trim();
   if (!key) {
     return { ok: false, message: 'Bitte zuerst einen Gemini API-Key eintragen.' };
   }
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, {
+  let activeModel = (modelOverride || loadGeminiModel()).trim() || DEFAULT_GEMINI_MODEL;
+
+  const tryModel = async (modelName) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(key)}`;
+    return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -48,6 +93,18 @@ export const testGeminiApiKey = async (apiKey) => {
         generationConfig: { maxOutputTokens: 8, temperature: 0 },
       }),
     });
+  };
+
+  try {
+    let res = await tryModel(activeModel);
+    if (res.status === 404) {
+      const discovered = await discoverAvailableFlashModel(key);
+      if (discovered && discovered !== activeModel) {
+        activeModel = saveGeminiModel(discovered);
+        res = await tryModel(activeModel);
+      }
+    }
+
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {
@@ -56,11 +113,15 @@ export const testGeminiApiKey = async (apiKey) => {
       } catch {
         // ignore JSON parse error
       }
-      return { ok: false, message: `Verbindung fehlgeschlagen: ${detail}` };
+      return { ok: false, model: activeModel, message: `Verbindung fehlgeschlagen (${activeModel}): ${detail}` };
     }
-    return { ok: true, message: '✅ Verbunden mit Gemini 2.5 Flash! Voice-KI ist einsatzbereit.' };
+    return {
+      ok: true,
+      model: activeModel,
+      message: `✅ Verbunden mit ${activeModel}! Voice-KI ist einsatzbereit.`,
+    };
   } catch (err) {
-    return { ok: false, message: `Netzwerkfehler: ${err.message || 'Unbekannt'}` };
+    return { ok: false, model: activeModel, message: `Netzwerkfehler: ${err.message || 'Unbekannt'}` };
   }
 };
 
@@ -360,7 +421,8 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in diesem Schema:
   ]
 }`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+  const activeModel = loadGeminiModel();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -392,13 +454,13 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in diesem Schema:
         protein: Number((Number(item.protein) || 0).toFixed(1)),
         carbs: Number((Number(item.carbs) || 0).toFixed(1)),
         fat: Number((Number(item.fat) || 0).toFixed(1)),
-        source: 'Gemini 2.5 Flash',
+        source: activeModel,
       }))
     : [];
 
   return {
     mealSlot: parsed.mealSlot || detectMealSlot(transcript, defaultMealSlot),
-    engine: 'Gemini 2.5 Flash',
+    engine: activeModel,
     items,
   };
 };

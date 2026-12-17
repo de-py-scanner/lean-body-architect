@@ -4,6 +4,7 @@ import {
   calculateDailyTargets,
   validateCalorieDelta,
   calculateRecipePortion,
+  scaleMealPortion,
   evaluateCoachingRules,
 } from '../utils/coachingEngine';
 import { aggregateDay, aggregateWeek, aggregateYear } from '../utils/progressAggregator';
@@ -65,6 +66,19 @@ describe('Coaching & Macro-Priority Engine', () => {
     expect(portion.protein).toBe(53);
     expect(portion.carbs).toBe(77.5);
     expect(portion.fat).toBe(5);
+  });
+
+  it('scales logged meal portions proportionally by grams or factor', () => {
+    const base = { name: 'Magerquark', grams: 200, amountLabel: '200g', kcal: 134, protein: 24, carbs: 8.2, fat: 0.4 };
+    const byGrams = scaleMealPortion(base, { newGrams: 300 });
+    expect(byGrams.grams).toBe(300);
+    expect(byGrams.kcal).toBe(201);
+    expect(byGrams.protein).toBe(36);
+
+    const byFactor = scaleMealPortion(base, { factor: 0.5 });
+    expect(byFactor.grams).toBe(100);
+    expect(byFactor.kcal).toBe(67);
+    expect(byFactor.protein).toBe(12);
   });
 
   it('triggers Coaching Rules for Seca thresholds, Mini-Cut limit, and Evening Protein Gap', () => {

@@ -11,9 +11,18 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { aggregateDay, aggregateWeek, aggregateYear } from '../utils/progressAggregator';
+import MealTable from './MealTable';
 
 const ProgressView = () => {
-  const { selectedDate, setSelectedDate, dailyLogs, biometrics, phaseConfig } = useApp();
+  const {
+    selectedDate,
+    setSelectedDate,
+    dailyLogs,
+    biometrics,
+    phaseConfig,
+    updateMealEntry,
+    deleteMealEntry,
+  } = useApp();
   const [granularity, setGranularity] = useState('week'); // 'day' | 'week' | 'year'
   const [selectedYear, setSelectedYear] = useState(() => Number(selectedDate.slice(0, 4)));
 
@@ -94,51 +103,15 @@ const ProgressView = () => {
               </strong>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 dark:bg-gray-700/60 text-xs uppercase text-gray-600 dark:text-gray-300">
-                <tr>
-                  <th className="px-4 py-3">Mahlzeit</th>
-                  <th className="px-4 py-3">Lebensmittel</th>
-                  <th className="px-4 py-3">Menge</th>
-                  <th className="px-4 py-3 text-right">kcal</th>
-                  <th className="px-4 py-3 text-right">Protein</th>
-                  <th className="px-4 py-3 text-right">KH</th>
-                  <th className="px-4 py-3 text-right">Fett</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
-                {dayData.meals.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="px-4 py-6 text-center text-gray-500">
-                      Keine Einträge für diesen Tag.
-                    </td>
-                  </tr>
-                ) : (
-                  dayData.meals.map((m) => (
-                    <tr key={m.id}>
-                      <td className="px-4 py-2.5 font-semibold text-blue-600 dark:text-blue-400">{m.mealSlot}</td>
-                      <td className="px-4 py-2.5">{m.name}</td>
-                      <td className="px-4 py-2.5 text-gray-500">{m.amountLabel}</td>
-                      <td className="px-4 py-2.5 text-right font-semibold">{m.kcal}</td>
-                      <td className="px-4 py-2.5 text-right">{m.protein}g</td>
-                      <td className="px-4 py-2.5 text-right">{m.carbs}g</td>
-                      <td className="px-4 py-2.5 text-right">{m.fat}g</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-              <tfoot className="bg-gray-100 dark:bg-gray-900/70 font-bold text-gray-900 dark:text-white">
-                <tr>
-                  <td colSpan="3" className="px-4 py-3">Tages-Ist / Tages-Soll</td>
-                  <td className="px-4 py-3 text-right">{dayData.totals.kcal} / {dayData.targets.kcal}</td>
-                  <td className="px-4 py-3 text-right">{dayData.totals.protein}g / {dayData.targets.protein}g</td>
-                  <td className="px-4 py-3 text-right">{dayData.totals.carbs}g / {dayData.targets.carbs}g</td>
-                  <td className="px-4 py-3 text-right">{dayData.totals.fat}g / {dayData.targets.fat}g</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <MealTable
+            meals={dayData.meals}
+            totals={dayData.totals}
+            targets={dayData.targets}
+            deltaKcal={dayData.deltaKcal}
+            onUpdateMeal={(mealId, updates) => updateMealEntry(selectedDate, mealId, updates)}
+            onDeleteMeal={(mealId) => deleteMealEntry(selectedDate, mealId)}
+            emptyMessage="Keine Einträge für diesen Tag."
+          />
         </div>
       )}
 

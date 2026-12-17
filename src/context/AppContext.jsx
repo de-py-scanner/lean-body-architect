@@ -102,6 +102,37 @@ export const AppProvider = ({ children }) => {
     [persist]
   );
 
+  const updateMealEntry = useCallback(
+    (dateKey, mealId, updates) => {
+      persist((prev) => {
+        const day = prev.dailyLogs[dateKey];
+        if (!day) return prev;
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [dateKey]: {
+              ...day,
+              meals: (day.meals || []).map((m) =>
+                m.id === mealId
+                  ? {
+                      ...m,
+                      ...updates,
+                      kcal: Math.round(Number(updates.kcal ?? m.kcal) || 0),
+                      protein: Number((Number(updates.protein ?? m.protein) || 0).toFixed(1)),
+                      carbs: Number((Number(updates.carbs ?? m.carbs) || 0).toFixed(1)),
+                      fat: Number((Number(updates.fat ?? m.fat) || 0).toFixed(1)),
+                    }
+                  : m
+              ),
+            },
+          },
+        };
+      });
+    },
+    [persist]
+  );
+
   const updateDayMeta = useCallback(
     (dateKey, updates) => {
       persist((prev) => {
@@ -267,6 +298,7 @@ export const AppProvider = ({ children }) => {
         selectedDate,
         setSelectedDate,
         addMealEntry,
+        updateMealEntry,
         deleteMealEntry,
         updateDayMeta,
         updateBiometrics,

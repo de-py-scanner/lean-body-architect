@@ -190,6 +190,47 @@ export const calculateRecipePortion = (recipe, servingsEaten = 1) => {
 };
 
 /**
+ * Proportionally scale a logged meal entry by new grams or a multiplier factor
+ */
+export const scaleMealPortion = (meal, { newGrams = null, factor = null } = {}) => {
+  const baseGrams =
+    Number(meal.grams) ||
+    (() => {
+      const m = String(meal.amountLabel || '').match(/(\d+(?:[.,]\d+)?)\s*g/i);
+      return m ? Number(m[1].replace(',', '.')) : null;
+    })();
+
+  let ratio = 1;
+  let nextGrams = baseGrams;
+  let nextAmountLabel = meal.amountLabel || '1 Portion';
+
+  if (newGrams !== null && baseGrams && baseGrams > 0) {
+    const g = Math.max(1, Number(newGrams) || 1);
+    ratio = g / baseGrams;
+    nextGrams = Math.round(g);
+    nextAmountLabel = `${nextGrams}g`;
+  } else if (factor !== null && Number(factor) > 0) {
+    ratio = Number(factor);
+    if (baseGrams && baseGrams > 0) {
+      nextGrams = Math.max(1, Math.round(baseGrams * ratio));
+      nextAmountLabel = `${nextGrams}g`;
+    } else {
+      nextAmountLabel = `${Number(ratio.toFixed(2))}× (${meal.amountLabel || 'Portion'})`;
+    }
+  }
+
+  return {
+    ...meal,
+    grams: nextGrams,
+    amountLabel: nextAmountLabel,
+    kcal: Math.round((Number(meal.kcal) || 0) * ratio),
+    protein: Number(((Number(meal.protein) || 0) * ratio).toFixed(1)),
+    carbs: Number(((Number(meal.carbs) || 0) * ratio).toFixed(1)),
+    fat: Number(((Number(meal.fat) || 0) * ratio).toFixed(1)),
+  };
+};
+
+/**
  * Evaluate all 5 If-Then Coaching Rules for the Dashboard & Profile views
  */
 export const evaluateCoachingRules = ({

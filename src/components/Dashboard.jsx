@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { aggregateDay } from '../utils/progressAggregator';
 import { evaluateCoachingRules, getPhaseDayCount, PHASES } from '../utils/coachingEngine';
+import MealTable from './MealTable';
 
 const MacroBar = ({ label, current, target, unit, colorClass }) => {
   const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
@@ -35,6 +36,7 @@ const Dashboard = () => {
     phaseConfig,
     updateDayMeta,
     addMealEntry,
+    updateMealEntry,
     deleteMealEntry,
     updatePhaseConfig,
     setView,
@@ -239,72 +241,15 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {daySummary.meals.length === 0 ? (
-          <div className="p-8 text-center text-gray-500 dark:text-gray-400">
-            Noch keine Mahlzeiten für {selectedDate} geloggt. Nutze <strong>+ Essen loggen</strong> oder die Open-Food-Facts-Suche.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50 dark:bg-gray-700/60 text-gray-600 dark:text-gray-300 uppercase text-xs">
-                <tr>
-                  <th className="px-4 py-3">Mahlzeit</th>
-                  <th className="px-4 py-3">Lebensmittel</th>
-                  <th className="px-4 py-3">Menge</th>
-                  <th className="px-4 py-3 text-right">kcal</th>
-                  <th className="px-4 py-3 text-right">Protein</th>
-                  <th className="px-4 py-3 text-right">KH</th>
-                  <th className="px-4 py-3 text-right">Fett</th>
-                  <th className="px-4 py-3 text-right">Aktion</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
-                {daySummary.meals.map((m) => (
-                  <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                    <td className="px-4 py-2.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                      {m.mealSlot}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium">{m.name}</td>
-                    <td className="px-4 py-2.5 text-gray-500 dark:text-gray-400">{m.amountLabel}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold">{m.kcal}</td>
-                    <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{m.protein}g</td>
-                    <td className="px-4 py-2.5 text-right">{m.carbs}g</td>
-                    <td className="px-4 py-2.5 text-right">{m.fat}g</td>
-                    <td className="px-4 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => deleteMealEntry(selectedDate, m.id)}
-                        className="text-red-500 hover:text-red-700 font-bold text-xs"
-                      >
-                        Entfernen
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-gray-100 dark:bg-gray-900/70 font-bold text-gray-900 dark:text-white">
-                <tr>
-                  <td colSpan="3" className="px-4 py-3">
-                    Summe vs. Tagesziel ({daySummary.targets.kcal} kcal)
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {daySummary.totals.kcal} ({daySummary.deltaKcal >= 0 ? `+${daySummary.deltaKcal}` : daySummary.deltaKcal})
-                  </td>
-                  <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">
-                    {daySummary.totals.protein}g / {daySummary.targets.protein}g
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {daySummary.totals.carbs}g / {daySummary.targets.carbs}g
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {daySummary.totals.fat}g / {daySummary.targets.fat}g
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
+        <MealTable
+          meals={daySummary.meals}
+          totals={daySummary.totals}
+          targets={daySummary.targets}
+          deltaKcal={daySummary.deltaKcal}
+          onUpdateMeal={(mealId, updates) => updateMealEntry(selectedDate, mealId, updates)}
+          onDeleteMeal={(mealId) => deleteMealEntry(selectedDate, mealId)}
+          emptyMessage={`Noch keine Mahlzeiten für ${selectedDate} geloggt. Nutze 🎤 Voice loggen oder + Lebensmittel hinzufügen.`}
+        />
       </div>
     </div>
   );

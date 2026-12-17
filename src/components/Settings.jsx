@@ -12,7 +12,11 @@ import {
   exportLogsAsCsv,
   importDataFromJson,
 } from '../utils/storage';
-import { loadGeminiApiKey, saveGeminiApiKey } from '../utils/voiceMealParser';
+import {
+  loadGeminiApiKey,
+  saveGeminiApiKey,
+  testGeminiApiKey,
+} from '../utils/voiceMealParser';
 
 const Settings = () => {
   const { refreshData } = useApp();
@@ -20,6 +24,7 @@ const Settings = () => {
   const [config, setConfig] = useState(() => loadSyncConfig());
   const [geminiKey, setGeminiKey] = useState(() => loadGeminiApiKey());
   const [geminiSavedMsg, setGeminiSavedMsg] = useState('');
+  const [testingGemini, setTestingGemini] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -180,6 +185,28 @@ const Settings = () => {
           </span>
         </div>
 
+        <div className="p-3.5 rounded-lg bg-blue-50/70 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+              Schnell-Einrichtung (BYOK – kostenloser Free-Tier für dich &amp; Freunde):
+            </div>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5"
+            >
+              <span>🔑</span>
+              <span>Mit Google AI Studio verbinden (Key erstellen)</span>
+            </a>
+          </div>
+          <ol className="text-xs text-blue-800 dark:text-blue-300 list-decimal list-inside space-y-0.5">
+            <li>Oben klicken &amp; mit deinem Google-Konto anmelden.</li>
+            <li>Auf <strong>„Create API Key“</strong> klicken und den Key (beginnt mit <code>AIza...</code>) kopieren.</li>
+            <li>Unten einfügen, speichern und auf <strong>„Verbindung testen“</strong> klicken.</li>
+          </ol>
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <input
             type="password"
@@ -197,11 +224,25 @@ const Settings = () => {
                   ? '✅ Gemini API-Key lokal gespeichert – KI-Voice-Parser ist aktiv.'
                   : 'ℹ️ Gemini API-Key entfernt – lokaler Parser + Open Food Facts aktiv.'
               );
-              setTimeout(() => setGeminiSavedMsg(''), 3500);
             }}
             className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
           >
             Key speichern
+          </button>
+          <button
+            type="button"
+            disabled={testingGemini || !geminiKey.trim()}
+            onClick={async () => {
+              saveGeminiApiKey(geminiKey);
+              setTestingGemini(true);
+              setGeminiSavedMsg('⏳ Teste Verbindung zu Gemini 2.5 Flash...');
+              const res = await testGeminiApiKey(geminiKey);
+              setTestingGemini(false);
+              setGeminiSavedMsg(res.ok ? res.message : `❌ ${res.message}`);
+            }}
+            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50"
+          >
+            {testingGemini ? '⏳ Teste...' : '🧪 Verbindung testen'}
           </button>
           {geminiKey && (
             <button
@@ -218,7 +259,7 @@ const Settings = () => {
           )}
         </div>
         {geminiSavedMsg && (
-          <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+          <div className="text-xs font-semibold text-gray-800 dark:text-gray-200">
             {geminiSavedMsg}
           </div>
         )}

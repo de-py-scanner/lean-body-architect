@@ -30,6 +30,40 @@ export const saveGeminiApiKey = (apiKey) => {
   return clean;
 };
 
+/**
+ * Live connectivity test for a user's Gemini API key (gemini-2.5-flash)
+ */
+export const testGeminiApiKey = async (apiKey) => {
+  const key = String(apiKey || loadGeminiApiKey()).trim();
+  if (!key) {
+    return { ok: false, message: 'Bitte zuerst einen Gemini API-Key eintragen.' };
+  }
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: 'Antworte nur mit OK.' }] }],
+        generationConfig: { maxOutputTokens: 8, temperature: 0 },
+      }),
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error?.message) detail = errJson.error.message;
+      } catch {
+        // ignore JSON parse error
+      }
+      return { ok: false, message: `Verbindung fehlgeschlagen: ${detail}` };
+    }
+    return { ok: true, message: '✅ Verbunden mit Gemini 2.5 Flash! Voice-KI ist einsatzbereit.' };
+  } catch (err) {
+    return { ok: false, message: `Netzwerkfehler: ${err.message || 'Unbekannt'}` };
+  }
+};
+
 const SLOT_PATTERNS = [
   { slot: 'Frühstück', regex: /\b(frühstück|morgens|zum frühstück)\b/i },
   { slot: 'Mittagessen', regex: /\b(mittagessen|mittags|zum mittag|mittag)\b/i },

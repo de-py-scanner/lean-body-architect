@@ -12,11 +12,14 @@ import {
   exportLogsAsCsv,
   importDataFromJson,
 } from '../utils/storage';
+import { loadGeminiApiKey, saveGeminiApiKey } from '../utils/voiceMealParser';
 
 const Settings = () => {
   const { refreshData } = useApp();
   const { isDarkMode, toggleTheme } = useTheme();
   const [config, setConfig] = useState(() => loadSyncConfig());
+  const [geminiKey, setGeminiKey] = useState(() => loadGeminiApiKey());
+  const [geminiSavedMsg, setGeminiSavedMsg] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -151,6 +154,72 @@ const Settings = () => {
         {statusMsg && (
           <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-sm font-medium text-blue-900 dark:text-blue-200">
             {statusMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Gemini KI Voice-Parser (BYOK, lokal im Browser) */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-gray-700 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+              🎤 Voice-to-Macros KI (Gemini API)
+            </h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Optionaler Gemini API-Key für freie Spracheingabe via <code>gemini-2.5-flash</code>. Wird <strong>ausschließlich lokal</strong> im Browser gespeichert (nie im Git-Repo oder Backup).
+            </p>
+          </div>
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold ${
+              geminiKey
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+            }`}
+          >
+            {geminiKey ? '✨ Gemini-KI aktiv' : '⚡ Modus: Lokal + Open Food Facts'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="password"
+            placeholder="AIza... (kostenloser Key aus aistudio.google.com)"
+            value={geminiKey}
+            onChange={(e) => setGeminiKey(e.target.value)}
+            className="flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              saveGeminiApiKey(geminiKey);
+              setGeminiSavedMsg(
+                geminiKey.trim()
+                  ? '✅ Gemini API-Key lokal gespeichert – KI-Voice-Parser ist aktiv.'
+                  : 'ℹ️ Gemini API-Key entfernt – lokaler Parser + Open Food Facts aktiv.'
+              );
+              setTimeout(() => setGeminiSavedMsg(''), 3500);
+            }}
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+          >
+            Key speichern
+          </button>
+          {geminiKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setGeminiKey('');
+                saveGeminiApiKey('');
+                setGeminiSavedMsg('ℹ️ Key lokal gelöscht.');
+              }}
+              className="px-3 py-2 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:text-red-300 text-sm font-semibold"
+            >
+              Löschen
+            </button>
+          )}
+        </div>
+        {geminiSavedMsg && (
+          <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            {geminiSavedMsg}
           </div>
         )}
       </div>

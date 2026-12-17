@@ -38,6 +38,7 @@ const Dashboard = () => {
     deleteMealEntry,
     updatePhaseConfig,
     setView,
+    openLogger,
   } = useApp();
 
   const daySummary = useMemo(
@@ -219,13 +220,23 @@ const Dashboard = () => {
           <h2 className="text-lg font-bold text-gray-900 dark:text-white">
             Geloggte Lebensmittel ({selectedDate})
           </h2>
-          <button
-            type="button"
-            onClick={() => setView('logger')}
-            className="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition"
-          >
-            + Lebensmittel hinzufügen
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openLogger('voice')}
+              className="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1.5"
+            >
+              <span>🎤</span>
+              <span>Voice loggen</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openLogger('off')}
+              className="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition"
+            >
+              + Lebensmittel hinzufügen
+            </button>
+          </div>
         </div>
 
         {daySummary.meals.length === 0 ? (

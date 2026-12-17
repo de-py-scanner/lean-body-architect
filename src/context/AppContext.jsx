@@ -16,7 +16,13 @@ export const useApp = () => {
 export const AppProvider = ({ children }) => {
   const [data, setData] = useState(() => loadData());
   const [view, setView] = useState('dashboard');
+  const [loggerInitialTab, setLoggerInitialTab] = useState('voice');
   const [selectedDate, setSelectedDate] = useState(() => formatDateKey(new Date()));
+
+  const openLogger = useCallback((tab = 'voice') => {
+    setLoggerInitialTab(tab);
+    setView('logger');
+  }, []);
 
   useEffect(() => {
     initSyncFromUrlParams();
@@ -256,6 +262,8 @@ export const AppProvider = ({ children }) => {
         secaLogs: data.secaLogs,
         view,
         setView,
+        loggerInitialTab,
+        openLogger,
         selectedDate,
         setSelectedDate,
         addMealEntry,

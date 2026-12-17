@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { searchOpenFoodFacts } from '../utils/openFoodFacts';
 import { calculateRecipePortion } from '../utils/coachingEngine';
+import {
+  parseVoiceMealHybrid,
+  loadGeminiApiKey,
+} from '../utils/voiceMealParser';
 
 const MEAL_SLOTS = ['Frühstück', 'Mittagessen', 'Pre-Workout', 'Post-Workout', 'Abendessen', 'Snack'];
 
@@ -13,16 +17,47 @@ const FoodLogger = () => {
     addMealEntry,
     saveCustomFood,
     setView,
+    loggerInitialTab,
   } = useApp();
 
-  const [tab, setTab] = useState('off'); // 'off' | 'local' | 'recipes' | 'manual'
-  const [mealSlot, setMealSlot] = useState('Mittagessen');
+  const [tab, setTab] = useState(loggerInitialTab || 'voice'); // 'voice' | 'off' | 'local' | 'recipes' | 'manual'
+  const [mealSlot, setMealSlot] = useState('Frühstück');
   const [query, setQuery] = useState('');
   const [grams, setGrams] = useState(100);
   const [offResults, setOffResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+
+  // Voice-to-Macros state
+  const [isListening, setIsListening] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const [voiceParsing, setVoiceParsing] = useState(false);
+  const [voiceEngineLabel, setVoiceEngineLabel] = useState('');
+  const [voiceWarning, setVoiceWarning] = useState('');
+  const [voiceItems, setVoiceItems] = useState([]);
+  const recognitionRef = useRef(null);
+
+  const hasGeminiKey = Boolean(loadGeminiApiKey());
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  useEffect(() => {
+    if (loggerInitialTab) setTab(loggerInitialTab);
+  }, [loggerInitialTab]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
 
   // Manual quick entry
   const [manual, setManual] = useState({
@@ -38,8 +73,142 @@ const FoodLogger = () => {
 
   const flashFeedback = (msg) => {
     setFeedback(msg);
-    setTimeout(() => setFeedback(''), 3000);
+    setTimeout(() => setFeedback(''), 3500);
   };
+
+  const analyzeTranscript = async (textToParse) => {
+    const clean = String(textToParse || '').trim();
+    if (!clean) return;
+    setVoiceParsing(true);
+    setVoiceWarning('');
+    setError('');
+    try {
+      const result = await parseVoiceMealHybrid({
+        transcript: clean,
+        customFoods,
+        recipes,
+        defaultMealSlot: mealSlot,
+      });
+      if (result.mealSlot && MEAL_SLOTS.includes(result.mealSlot)) {
+        setMealSlot(result.mealSlot);
+      }
+      setVoiceEngineLabel(result.engine || '');
+      setVoiceWarning(result.warning || '');
+      setVoiceItems(result.items || []);
+      if (!result.items || result.items.length === 0) {
+        setVoiceWarning('Keine Lebensmittel erkannt. Probiere z. B.: "Frühstück: 250g Magerquark, 80g Haferflocken und 1 Banane".');
+      }
+    } catch (err) {
+      setError(err.message || 'Fehler bei der Sprach-Analyse.');
+    } finally {
+      setVoiceParsing(false);
+    }
+  };
+
+  const toggleListening = () => {
+    if (!speechSupported) {
+      setError('Dein Browser unterstützt keine Web Speech API. Du kannst den Text unten auch direkt eintippen und analysieren.');
+      return;
+    }
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      if (transcript.trim()) {
+        analyzeTranscript(transcript);
+      }
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'de-DE';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    let finalTranscript = '';
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += `${piece} `;
+        } else {
+          interim += piece;
+        }
+      }
+      setTranscript(`${finalTranscript}${interim}`.trim());
+    };
+
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        setError(`Mikrofon-Fehler: ${event.error}. Bitte Mikrofon-Berechtigung in Chrome erlauben.`);
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setError('');
+    setVoiceWarning('');
+    setTranscript('');
+    setIsListening(true);
+    recognition.start();
+  };
+
+  const updateVoiceItem = (id, field, value) => {
+    setVoiceItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              [field]:
+                field === 'name' || field === 'amountLabel'
+                  ? value
+                  : Number(value) || 0,
+            }
+          : item
+      )
+    );
+  };
+
+  const removeVoiceItem = (id) => {
+    setVoiceItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const commitAllVoiceItems = () => {
+    if (voiceItems.length === 0) return;
+    voiceItems.forEach((item) => {
+      addMealEntry(selectedDate, {
+        mealSlot,
+        name: item.name,
+        amountLabel: item.amountLabel,
+        grams: item.grams,
+        kcal: item.kcal,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+      });
+    });
+    const count = voiceItems.length;
+    setVoiceItems([]);
+    setTranscript('');
+    flashFeedback(`✅ ${count} Lebensmittel für "${mealSlot}" (${selectedDate}) geloggt!`);
+  };
+
+  const voiceTotals = voiceItems.reduce(
+    (acc, item) => ({
+      kcal: Math.round(acc.kcal + (Number(item.kcal) || 0)),
+      protein: Number((acc.protein + (Number(item.protein) || 0)).toFixed(1)),
+      carbs: Number((acc.carbs + (Number(item.carbs) || 0)).toFixed(1)),
+      fat: Number((acc.fat + (Number(item.fat) || 0)).toFixed(1)),
+    }),
+    { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+  );
 
   const handleOffSearch = async (e) => {
     e.preventDefault();
@@ -119,7 +288,7 @@ const FoodLogger = () => {
               Lebensmittel loggen ({selectedDate})
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Open Food Facts API, lokale Offline-Favoriten oder Meal-Prep-Portionen
+              Voice-to-Macros, Open Food Facts API, lokale Favoriten oder Meal-Prep-Portionen
             </p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -134,16 +303,18 @@ const FoodLogger = () => {
                 </option>
               ))}
             </select>
-            <div className="flex items-center gap-1.5">
-              <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Menge (g):</label>
-              <input
-                type="number"
-                min="1"
-                value={grams}
-                onChange={(e) => setGrams(e.target.value)}
-                className="w-20 px-2.5 py-2 rounded-lg text-sm font-semibold bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
-              />
-            </div>
+            {tab !== 'voice' && tab !== 'manual' && tab !== 'recipes' && (
+              <div className="flex items-center gap-1.5">
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Menge (g):</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={grams}
+                  onChange={(e) => setGrams(e.target.value)}
+                  className="w-20 px-2.5 py-2 rounded-lg text-sm font-semibold bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setView('dashboard')}
@@ -163,9 +334,10 @@ const FoodLogger = () => {
         {/* Source Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-gray-700 pb-3 mb-4">
           {[
-            { id: 'off', label: '🌐 Open Food Facts Suche' },
+            { id: 'voice', label: '🎤 Voice-Eingabe' },
+            { id: 'off', label: '🌐 Open Food Facts' },
             { id: 'local', label: `⭐ Lokale DB (${customFoods.length})` },
-            { id: 'recipes', label: `🍲 Meal-Prep Rezepte (${recipes.length})` },
+            { id: 'recipes', label: `🍲 Meal-Prep (${recipes.length})` },
             { id: 'manual', label: '✏️ Schnelleingabe' },
           ].map((t) => (
             <button
@@ -182,6 +354,201 @@ const FoodLogger = () => {
             </button>
           ))}
         </div>
+
+        {/* Tab 0: Voice-to-Macros */}
+        {tab === 'voice' && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-gray-900 dark:text-white">
+                    Mahlzeit einsprechen → automatische Makro-Tabelle
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    Beispiel: <em>„Frühstück: 250 Gramm Magerquark, 80 Gramm Haferflocken und 1 Banane“</em>
+                  </p>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                    hasGeminiKey
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                      : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
+                  }`}
+                >
+                  {hasGeminiKey ? '✨ Gemini 2.5 Flash aktiv' : '⚡ Lokal + Open Food Facts'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-3 items-center">
+                <button
+                  type="button"
+                  onClick={toggleListening}
+                  className={`px-5 py-3 rounded-xl text-base font-bold text-white shadow-md transition flex items-center gap-2 ${
+                    isListening
+                      ? 'bg-red-600 hover:bg-red-700 animate-pulse'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
+                >
+                  <span>{isListening ? '⏹️' : '🎤'}</span>
+                  <span>{isListening ? 'Aufnahme stoppen & analysieren' : 'Aufnahme starten (Deutsch)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={voiceParsing || !transcript.trim()}
+                  onClick={() => analyzeTranscript(transcript)}
+                  className="px-4 py-3 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                >
+                  {voiceParsing ? '⏳ Analysiere...' : '⚡ Text analysieren'}
+                </button>
+              </div>
+
+              <textarea
+                rows="3"
+                value={transcript}
+                onChange={(e) => setTranscript(e.target.value)}
+                placeholder="Hier erscheint dein gesprochener Text (oder direkt eintippen, z. B. 'Frühstück: 3 Eier, 250g Magerquark und 30g Whey')..."
+                className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+              />
+
+              {error && (
+                <div className="p-3 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 text-sm">
+                  {error}
+                </div>
+              )}
+
+              {voiceWarning && (
+                <div className="p-3 rounded-lg bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200 text-xs font-semibold">
+                  ⚠️ {voiceWarning}
+                </div>
+              )}
+            </div>
+
+            {/* Tabular Macro Breakdown Preview */}
+            {voiceItems.length > 0 && (
+              <div className="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+                <div className="p-3.5 bg-gray-50 dark:bg-gray-700/60 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-gray-900 dark:text-white">
+                    Erkannte Lebensmittel für <span className="text-blue-600 dark:text-blue-400">{mealSlot}</span>{' '}
+                    {voiceEngineLabel && (
+                      <span className="text-xs font-normal text-gray-500 dark:text-gray-300">
+                        ({voiceEngineLabel})
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={commitAllVoiceItems}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm"
+                  >
+                    ✅ Alle {voiceItems.length} in {mealSlot} loggen
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-gray-100 dark:bg-gray-800 text-xs uppercase text-gray-600 dark:text-gray-300">
+                      <tr>
+                        <th className="px-3 py-2.5">Lebensmittel</th>
+                        <th className="px-3 py-2.5">Menge</th>
+                        <th className="px-3 py-2.5 text-right">kcal</th>
+                        <th className="px-3 py-2.5 text-right">Protein (g)</th>
+                        <th className="px-3 py-2.5 text-right">KH (g)</th>
+                        <th className="px-3 py-2.5 text-right">Fett (g)</th>
+                        <th className="px-3 py-2.5">Quelle</th>
+                        <th className="px-3 py-2.5 text-right">×</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
+                      {voiceItems.map((item) => (
+                        <tr key={item.id}>
+                          <td className="px-2 py-2">
+                            <input
+                              type="text"
+                              value={item.name}
+                              onChange={(e) => updateVoiceItem(item.id, 'name', e.target.value)}
+                              className="w-full min-w-[150px] px-2 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="text"
+                              value={item.amountLabel}
+                              onChange={(e) => updateVoiceItem(item.id, 'amountLabel', e.target.value)}
+                              className="w-28 px-2 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-xs"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              value={item.kcal}
+                              onChange={(e) => updateVoiceItem(item.id, 'kcal', e.target.value)}
+                              className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right font-semibold"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={item.protein}
+                              onChange={(e) => updateVoiceItem(item.id, 'protein', e.target.value)}
+                              className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right text-emerald-600 dark:text-emerald-400 font-semibold"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={item.carbs}
+                              onChange={(e) => updateVoiceItem(item.id, 'carbs', e.target.value)}
+                              className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={item.fat}
+                              onChange={(e) => updateVoiceItem(item.id, 'fat', e.target.value)}
+                              className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
+                            {item.source}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => removeVoiceItem(item.id)}
+                              className="text-red-500 hover:text-red-700 font-bold"
+                              title="Zeile entfernen"
+                            >
+                              ×
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-gray-100 dark:bg-gray-900/70 font-bold text-gray-900 dark:text-white">
+                      <tr>
+                        <td colSpan="2" className="px-3 py-2.5">
+                          Summe ({mealSlot})
+                        </td>
+                        <td className="px-3 py-2.5 text-right">{voiceTotals.kcal} kcal</td>
+                        <td className="px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400">
+                          {voiceTotals.protein}g
+                        </td>
+                        <td className="px-3 py-2.5 text-right">{voiceTotals.carbs}g</td>
+                        <td className="px-3 py-2.5 text-right">{voiceTotals.fat}g</td>
+                        <td colSpan="2" />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Tab 1: Open Food Facts */}
         {tab === 'off' && (

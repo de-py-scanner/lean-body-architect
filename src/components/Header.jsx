@@ -42,7 +42,11 @@ const Header = () => {
       <div className="container mx-auto px-4 py-4">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-3">
-            <div className="text-3xl font-bold">⚖️</div>
+            <img
+              src="./icon-192.png"
+              alt="Lean Body Architect"
+              className="w-11 h-11 rounded-xl shadow-md border border-white/20"
+            />
             <div>
               <h1 className="text-2xl font-bold">Lean Body Architect</h1>
               <p className="text-xs text-blue-100">

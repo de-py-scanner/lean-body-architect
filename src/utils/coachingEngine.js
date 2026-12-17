@@ -1,0 +1,290 @@
+/**
+ * Body Recomposition Phase, Macro-Priority & Coaching Engine
+ * Implements:
+ * - Phases: lean_bulk, cut, mini_cut (with 28-day hard limit & >= +500 kcal block)
+ * - Macro priorities: Prio 1 Protein (2.0-2.2 g/kg), Prio 2 Fat (0.7-1.0 g/kg), Prio 3 Carbs (rest calories)
+ * - 5 If-Then Coaching Rules (Seca thresholds, Mini-Cut protection, Evening Protein-Gap filler, Meal-Prep division)
+ */
+
+import { calculateTDEE } from './tdeeEngine';
+
+export const PHASES = {
+  lean_bulk: {
+    id: 'lean_bulk',
+    name: 'Lean Bulk (Kontrollierter Aufbau)',
+    shortName: 'Lean Bulk',
+    deltaRange: [250, 300],
+    defaultDelta: 275,
+    trainOffset: 450, // ~2800 kcal bei 2350 Rest-TDEE / 2650 Train-TDEE
+    restOffset: -50,  // ~2300 kcal am Restday
+    expectedMonthlyKg: '+0,5 bis +1,0 kg / Monat',
+    durationLabel: '6–12 Monate',
+    maxDays: null,
+    badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  },
+  cut: {
+    id: 'cut',
+    name: 'Standard-Cut (60-Tage-Cut)',
+    shortName: 'Cut',
+    deltaRange: [-350, -200],
+    defaultDelta: -275,
+    trainOffset: -150, // ~2500 kcal am Trainingstag
+    restOffset: -350,  // ~2000 kcal am Restday
+    expectedMonthlyKg: 'Moderat, hoher Muskelerhalt',
+    durationLabel: '~60 Tage',
+    maxDays: 60,
+    badgeColor: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+  },
+  mini_cut: {
+    id: 'mini_cut',
+    name: 'Mini-Cut (4 Wochen / Pre-Urlaub)',
+    shortName: 'Mini-Cut',
+    deltaRange: [-700, -500],
+    defaultDelta: -600,
+    trainOffset: -500, // ~2150 kcal am Trainingstag
+    restOffset: -500,  // ~1850 kcal am Restday
+    expectedMonthlyKg: '-2,0 bis -2,5 kg reines Fett / 4 Wochen',
+    durationLabel: 'Hart begrenzt: 28 Tage',
+    maxDays: 28,
+    badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+  },
+};
+
+export const DEFAULT_PHASE_CONFIG = {
+  phase: 'cut',
+  startDate: new Date().toISOString().split('T')[0],
+  customDeltaKcal: null,
+  proteinFactor: 2.15, // 81.5 * 2.15 ≈ 175g
+  fatGramsRest: 75,
+  fatGramsTrain: 65,
+  useManualTargets: false,
+  manualTrainKcal: 2500,
+  manualRestKcal: 2000,
+};
+
+/**
+ * Validate surplus: blocks / flags aggressive bulk (>= +500 kcal/day)
+ */
+export const validateCalorieDelta = (deltaKcal) => {
+  const delta = Number(deltaKcal) || 0;
+  if (delta >= 500) {
+    return {
+      allowed: false,
+      severity: 'error',
+      message:
+        'Aggressiver Bulk (>= +500 kcal/Tag) blockiert: Übersteigt die biologische Obergrenze der Muskelproteinsynthese und verschlechtert die Insulinsensitivität.',
+    };
+  }
+  return { allowed: true, severity: 'ok', message: null };
+};
+
+/**
+ * Calculate daily kcal & macro targets using the 3-level Macro Priority System
+ */
+export const calculateDailyTargets = ({
+  biometrics,
+  phaseConfig = DEFAULT_PHASE_CONFIG,
+  isTrainingDay = false,
+  steps = null,
+}) => {
+  const tdee = calculateTDEE(biometrics, steps);
+  const phaseKey = phaseConfig.phase || 'cut';
+  const phase = PHASES[phaseKey] || PHASES.cut;
+  const weight = Number(biometrics?.weight) || 81.5;
+
+  let targetKcal;
+  if (phaseConfig.useManualTargets) {
+    targetKcal = isTrainingDay
+      ? Number(phaseConfig.manualTrainKcal) || 2500
+      : Number(phaseConfig.manualRestKcal) || 2000;
+  } else if (phaseKey === 'lean_bulk') {
+    // Reference: Train ~2800, Rest ~2300 (calibrated to TDEE + delta)
+    const customDelta =
+      phaseConfig.customDeltaKcal !== null && phaseConfig.customDeltaKcal !== undefined
+        ? Math.min(499, Number(phaseConfig.customDeltaKcal))
+        : null;
+    if (customDelta !== null) {
+      targetKcal = isTrainingDay
+        ? Math.round(tdee.tdeeTrain + customDelta + 150)
+        : Math.round(tdee.tdeeRest + customDelta - 150);
+    } else {
+      targetKcal = isTrainingDay
+        ? Math.round(tdee.tdeeTrain + 150) // 2650 + 150 = 2800
+        : Math.round(tdee.tdeeRest - 50);  // 2350 - 50 = 2300
+    }
+  } else if (phaseKey === 'mini_cut') {
+    // Reference: Train 2100-2200, Rest 1800-1900
+    targetKcal = isTrainingDay
+      ? Math.round(tdee.tdeeTrain - 500) // 2650 - 500 = 2150
+      : Math.round(tdee.tdeeRest - 500); // 2350 - 500 = 1850
+  } else {
+    // Standard cut: Train ~2500, Rest ~2000
+    targetKcal = isTrainingDay
+      ? Math.round(tdee.tdeeTrain - 150) // 2650 - 150 = 2500
+      : Math.round(tdee.tdeeRest - 350); // 2350 - 350 = 2000
+  }
+
+  // Priority 1: Protein (2.0 - 2.2 g/kg, fixed regardless of training day; hard floor 2.0 g/kg in mini_cut)
+  const rawProteinFactor = Number(phaseConfig.proteinFactor) || 2.15;
+  const effectiveProteinFactor =
+    phaseKey === 'mini_cut' ? Math.max(2.0, rawProteinFactor) : rawProteinFactor;
+  const proteinMin = Math.round(weight * 2.0);
+  const proteinTarget = Math.max(proteinMin, Math.round(weight * effectiveProteinFactor));
+  const proteinMax = Math.round(weight * 2.27); // ~185g at 81.5kg
+
+  // Priority 2: Fat (0.7 - 1.0 g/kg, ~60-85g)
+  const fatTarget = isTrainingDay
+    ? Number(phaseConfig.fatGramsTrain) || Math.round(weight * 0.8)
+    : Number(phaseConfig.fatGramsRest) || Math.round(weight * 0.92);
+
+  // Priority 3: Carbs = Remaining calories
+  const remainingCarbKcal = Math.max(0, targetKcal - proteinTarget * 4 - fatTarget * 9);
+  const carbsTarget = Math.round(remainingCarbKcal / 4);
+
+  const highTefActive = proteinTarget / weight >= 2.0;
+
+  return {
+    phase: phaseKey,
+    phaseName: phase.name,
+    isTrainingDay,
+    kcal: targetKcal,
+    protein: proteinTarget,
+    proteinMin,
+    proteinMax,
+    fat: fatTarget,
+    carbs: carbsTarget,
+    tdeeForDay: isTrainingDay ? tdee.tdeeTrain : tdee.tdeeRest,
+    plannedDelta: targetKcal - (isTrainingDay ? tdee.tdeeTrain : tdee.tdeeRest),
+    highTefActive,
+    tdee,
+  };
+};
+
+/**
+ * Calculate current day number inside active phase
+ */
+export const getPhaseDayCount = (startDate, currentDate = new Date().toISOString().split('T')[0]) => {
+  if (!startDate) return 1;
+  const start = new Date(`${startDate}T00:00:00`);
+  const current = new Date(`${currentDate}T00:00:00`);
+  const diffMs = current - start;
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+  return Math.max(1, days);
+};
+
+/**
+ * Meal-Prep Division Helper (Rule 5)
+ * Explicitly divides total recipe macros by servings to avoid double-counting.
+ */
+export const calculateRecipePortion = (recipe, servingsEaten = 1) => {
+  const totalServings = Math.max(1, Number(recipe.servings) || 1);
+  const ratio = (Number(servingsEaten) || 1) / totalServings;
+  return {
+    kcal: Math.round((Number(recipe.totalKcal) || 0) * ratio),
+    protein: Number(((Number(recipe.totalProtein) || 0) * ratio).toFixed(1)),
+    carbs: Number(((Number(recipe.totalCarbs) || 0) * ratio).toFixed(1)),
+    fat: Number(((Number(recipe.totalFat) || 0) * ratio).toFixed(1)),
+    servingsEaten: Number(servingsEaten) || 1,
+    totalServings,
+  };
+};
+
+/**
+ * Evaluate all 5 If-Then Coaching Rules for the Dashboard & Profile views
+ */
+export const evaluateCoachingRules = ({
+  biometrics,
+  phaseConfig,
+  todayTotals,
+  todayTargets,
+  todaySteps,
+  currentHour = new Date().getHours(),
+  dateKey = new Date().toISOString().split('T')[0],
+}) => {
+  const alerts = [];
+  const bfPct = Number(biometrics?.bfPct);
+  const smm = Number(biometrics?.smm);
+  const phase = phaseConfig?.phase || 'cut';
+  const phaseDay = getPhaseDayCount(phaseConfig?.startDate, dateKey);
+
+  // Rule 1: Phase switch recommendation on low BF + strong SMM (seca)
+  if (!Number.isNaN(bfPct) && bfPct <= 11.5 && smm >= 35.0 && phase !== 'lean_bulk') {
+    alerts.push({
+      id: 'rule-lean-bulk-ready',
+      type: 'success',
+      title: 'Lean-Bulk-Freigabe (Seca-Schwelle erreicht)',
+      message: `KFA ${bfPct}% (<= 11,5%) & SMM ${smm} kg (>= 35,0 kg): Optimale Insulinsensitivität. Wechsel in den Lean Bulk (+250 bis +300 kcal) empfohlen.`,
+      recommendedPhase: 'lean_bulk',
+    });
+  }
+
+  // Rule 2: Lean Bulk stop condition (Partitioning protection)
+  if (!Number.isNaN(bfPct) && bfPct >= 15.0) {
+    alerts.push({
+      id: 'rule-partitioning-warning',
+      type: 'danger',
+      title: 'Partitionierungs-Warnung (KFA >= 15%)',
+      message: `KFA liegt bei ${bfPct}%. Insulinsensitivität und Nährstoffpartitionierung verschlechtern sich. 28-Tage Mini-Cut (-500 bis -700 kcal) empfohlen.`,
+      recommendedPhase: 'mini_cut',
+    });
+  }
+
+  // Rule 3: Mini-Cut substance protection & 28-day hard limit
+  if (phase === 'mini_cut') {
+    if (phaseDay >= 28) {
+      alerts.push({
+        id: 'rule-minicut-complete',
+        type: 'warning',
+        title: `Mini-Cut Limit erreicht (Tag ${phaseDay}/28)`,
+        message:
+          'Hartes 28-Tage-Limit erreicht, um metabolische Anpassungen (T3/T4, Leptin) zu vermeiden. Jetzt auf Erhalt/Rebound wechseln (Superkompensation nutzen).',
+        recommendedPhase: 'lean_bulk',
+      });
+    } else {
+      alerts.push({
+        id: 'rule-minicut-protection',
+        type: 'info',
+        title: `Mini-Cut Substanzschutz (Tag ${phaseDay}/28)`,
+        message: `Protein-Untergrenze strikt >= ${todayTargets.proteinMin} g halten. Trainingsintensität im Doggcrapp-Split schwer lassen (kein Wechsel auf High-Reps!).`,
+      });
+    }
+  }
+
+  // Rule 4: Evening Protein-Gap Trigger
+  const remainingProtein = Number((todayTargets.protein - (todayTotals?.protein || 0)).toFixed(1));
+  const remainingKcal = Math.round(todayTargets.kcal - (todayTotals?.kcal || 0));
+  if (currentHour >= 18 && remainingProtein > 30) {
+    const withOats =
+      remainingKcal >= 450
+        ? ' + 40–50g Haferflocken (Rest-kcal reichen aus)'
+        : ' (ohne Haferflocken wegen Rest-kcal)';
+    alerts.push({
+      id: 'rule-protein-filler',
+      type: 'warning',
+      title: `Abend-Protein-Lücke: noch ${remainingProtein} g offen`,
+      message: `Empfohlener Filler: 250g Magerquark + 30g Whey (~54g Protein, ~285 kcal)${withOats}.`,
+      quickFiller: {
+        name: 'Protein-Filler: Magerquark (250g) + Whey (30g)',
+        kcal: 285,
+        protein: 54,
+        carbs: 11.5,
+        fat: 2.2,
+        amountLabel: '1 Portion (280g)',
+        mealSlot: 'Abendessen',
+      },
+    });
+  }
+
+  // NEAT Step-Coupling Alert
+  const stepsBaseline = Number(biometrics?.stepsBaseline) || 10000;
+  if (todaySteps !== null && todaySteps !== undefined && todaySteps > 0 && todaySteps < stepsBaseline) {
+    alerts.push({
+      id: 'rule-neat-steps',
+      type: 'info',
+      title: `NEAT unter Baseline (${todaySteps.toLocaleString('de-DE')} / ${stepsBaseline.toLocaleString('de-DE')} Schritte)`,
+      message: `TDEE wurde automatisch um -${todayTargets.tdee.neatPenaltyKcal} kcal korrigiert. Noch ${(stepsBaseline - todaySteps).toLocaleString('de-DE')} Schritte bis zur 10k-Baseline.`,
+    });
+  }
+
+  return alerts;
+};

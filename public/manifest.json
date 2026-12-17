@@ -1,0 +1,9 @@
+{
+  "name": "Lean Body Architect",
+  "short_name": "LBA Tracker",
+  "description": "Body Recomposition, TDEE Engine & Nutrition Tracker",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#2563eb"
+}

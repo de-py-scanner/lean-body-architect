@@ -6,6 +6,7 @@ import {
   saveSyncConfig,
   performCloudSync,
   buildMagicSyncUrl,
+  GOOGLE_APPS_SCRIPT_TEMPLATE,
 } from '../utils/cloudSync';
 import {
   exportDataAsJson,
@@ -30,6 +31,8 @@ const Settings = () => {
   const [testingGemini, setTestingGemini] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [showScriptCode, setShowScriptCode] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
 
   const updateConfig = (updates) => {
     const next = saveSyncConfig(updates);
@@ -172,6 +175,50 @@ const Settings = () => {
             {statusMsg}
           </div>
         )}
+
+        {/* Copyable Google Apps Script Setup for Friends */}
+        <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
+              🛠️ Eigenes Google Apps Script einrichten (für dich &amp; Freunde)
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
+                    setCopiedScript(true);
+                    setTimeout(() => setCopiedScript(false), 2500);
+                  } catch {
+                    setShowScriptCode(true);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+              >
+                {copiedScript ? '✅ Code kopiert!' : '📋 Apps-Script-Code kopieren'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowScriptCode((prev) => !prev)}
+                className="px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 text-xs font-semibold hover:bg-gray-300 dark:hover:bg-gray-600"
+              >
+                {showScriptCode ? 'Code ausblenden' : 'Code anzeigen'}
+              </button>
+            </div>
+          </div>
+          <ol className="text-xs text-gray-600 dark:text-gray-300 list-decimal list-inside space-y-0.5">
+            <li>Neues Google Sheet öffnen → <strong>Erweiterungen → Apps Script</strong>.</li>
+            <li>Vorhandenen Code löschen, kopierten Code einfügen &amp; speichern (<code>Strg+S</code>).</li>
+            <li>Oben Funktion <code>testDoPost</code> wählen → <strong>Ausführen</strong> &amp; Google-Drive-Berechtigung zulassen.</li>
+            <li><strong>Bereitstellen → Neue Bereitstellung → Web-App</strong> (<em>Ausführen als: Ich</em>, <em>Zugriff: Jeder</em>) → erzeugte <code>/exec</code>-URL oben eintragen.</li>
+          </ol>
+          {showScriptCode && (
+            <pre className="p-3 rounded-lg bg-gray-900 text-gray-100 text-[11px] overflow-x-auto max-h-72 select-all">
+              <code>{GOOGLE_APPS_SCRIPT_TEMPLATE}</code>
+            </pre>
+          )}
+        </div>
       </div>
 
       {/* Gemini KI Voice-Parser (BYOK, lokal im Browser) */}

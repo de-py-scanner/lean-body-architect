@@ -79,6 +79,14 @@ const Settings = () => {
           Identisches 2-Wege-Sync-System wie im Dog Crap Workout Tracker. Das fertige Apps Script liegt in <code>google-drive-sync.gs</code>.
         </p>
 
+        <div className="p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+          <div className="font-bold">🔒 Datenschutz &amp; Nutzung mit mehreren Personen (Local-First / BYOK)</div>
+          <ul className="list-disc list-inside space-y-0.5">
+            <li><strong>Ohne eigene Apps-Script-URL:</strong> Alle Eingaben bleiben zu 100 % lokal in deinem eigenen Browser (<code>localStorage</code>) – es werden keinerlei Daten ins Internet oder auf fremde Konten übertragen.</li>
+            <li><strong>App mit Freunden teilen:</strong> Jeder Browser speichert komplett getrennt. Freunde können sofort lokal tracken oder sich für Cloud-Sync einfach ihre eigene Google-Apps-Script-URL (und ihren eigenen Gemini-Key) hinterlegen.</li>
+          </ul>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Sync-Provider</label>

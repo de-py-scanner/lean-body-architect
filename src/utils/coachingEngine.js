@@ -52,11 +52,13 @@ export const PHASES = {
 
 export const DEFAULT_PHASE_CONFIG = {
   phase: 'cut',
+  macroMode: 'carb_cycling', // 'standard' | 'carb_cycling'
   startDate: new Date().toISOString().split('T')[0],
   customDeltaKcal: null,
   proteinFactor: 2.15, // 81.5 * 2.15 ≈ 175g
-  fatGramsRest: 75,
-  fatGramsTrain: 65,
+  fatGramsStandard: 70,
+  fatGramsRest: 85,
+  fatGramsTrain: 55,
   useManualTargets: false,
   manualTrainKcal: 2500,
   manualRestKcal: 2000,
@@ -132,10 +134,14 @@ export const calculateDailyTargets = ({
   const proteinTarget = Math.max(proteinMin, Math.round(weight * effectiveProteinFactor));
   const proteinMax = Math.round(weight * 2.27); // ~185g at 81.5kg
 
-  // Priority 2: Fat (0.7 - 1.0 g/kg, ~60-85g)
-  const fatTarget = isTrainingDay
-    ? Number(phaseConfig.fatGramsTrain) || Math.round(weight * 0.8)
-    : Number(phaseConfig.fatGramsRest) || Math.round(weight * 0.92);
+  // Priority 2: Fat (Standard: constant fat; Carb Cycling: lower fat on training days -> more carbs, higher fat on rest days -> fewer carbs)
+  const macroMode = phaseConfig.macroMode || 'carb_cycling';
+  const fatTarget =
+    macroMode === 'standard'
+      ? Number(phaseConfig.fatGramsStandard) || Math.round(weight * 0.85)
+      : isTrainingDay
+      ? Number(phaseConfig.fatGramsTrain) || Math.round(weight * 0.68)
+      : Number(phaseConfig.fatGramsRest) || Math.round(weight * 1.04);
 
   // Priority 3: Carbs = Remaining calories
   const remainingCarbKcal = Math.max(0, targetKcal - proteinTarget * 4 - fatTarget * 9);
@@ -145,6 +151,7 @@ export const calculateDailyTargets = ({
 
   return {
     phase: phaseKey,
+    macroMode,
     phaseName: phase.name,
     isTrainingDay,
     kcal: targetKcal,

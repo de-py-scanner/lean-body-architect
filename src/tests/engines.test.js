@@ -60,6 +60,35 @@ describe('Coaching & Macro-Priority Engine', () => {
     expect(restCut.protein).toBe(175);
     expect(trainCut.protein).toBe(175);
     expect(trainCut.carbs).toBeGreaterThan(restCut.carbs);
+
+    // Standard mode keeps fat identical on rest and training days
+    const stdRest = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', macroMode: 'standard', proteinFactor: 2.15, fatGramsStandard: 70 },
+      isTrainingDay: false,
+    });
+    const stdTrain = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', macroMode: 'standard', proteinFactor: 2.15, fatGramsStandard: 70 },
+      isTrainingDay: true,
+    });
+    expect(stdRest.fat).toBe(70);
+    expect(stdTrain.fat).toBe(70);
+
+    // Carb Cycling shifts fat lower on training days and higher on rest days
+    const ccRest = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', macroMode: 'carb_cycling', proteinFactor: 2.15, fatGramsRest: 85, fatGramsTrain: 55 },
+      isTrainingDay: false,
+    });
+    const ccTrain = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', macroMode: 'carb_cycling', proteinFactor: 2.15, fatGramsRest: 85, fatGramsTrain: 55 },
+      isTrainingDay: true,
+    });
+    expect(ccRest.fat).toBe(85);
+    expect(ccTrain.fat).toBe(55);
+    expect(ccTrain.carbs - ccRest.carbs).toBeGreaterThan(stdTrain.carbs - stdRest.carbs);
   });
 
   it('divides Meal-Prep recipes accurately by servings (Rule 5)', () => {

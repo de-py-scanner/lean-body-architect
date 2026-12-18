@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'logger', label: '+ Essen loggen' },
   { id: 'progress', label: 'Progress (T / W / J)' },
-  { id: 'foods', label: 'Lebensmittel & Rezepte' },
+  { id: 'foods', label: 'Meal Prep Rezepte' },
   { id: 'profile', label: 'TDEE & Seca' },
   { id: 'settings', label: 'Settings & Sync' },
 ];

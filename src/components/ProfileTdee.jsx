@@ -7,6 +7,9 @@ import {
   validateCalorieDelta,
 } from '../utils/coachingEngine';
 import { getAllSomatotypes } from '../utils/somatotypes';
+import NumericInput from './NumericInput';
+
+const fmtDe = (val) => (val === null || val === undefined ? '—' : String(val).replace('.', ','));
 
 const ProfileTdee = () => {
   const {
@@ -78,8 +81,8 @@ const ProfileTdee = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="text-xs text-gray-500 uppercase font-semibold">Fettfreie Masse (FFM)</div>
-            <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{tdee.ffm} kg</div>
-            <div className="text-xs text-gray-400">Rel. SMM: {tdee.relativeSmmPct ?? '—'}%</div>
+            <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{fmtDe(tdee.ffm)} kg</div>
+            <div className="text-xs text-gray-400">Rel. SMM: {fmtDe(tdee.relativeSmmPct)}%</div>
           </div>
           <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="text-xs text-gray-500 uppercase font-semibold">BMR Ø (KM + Cunn)</div>
@@ -102,50 +105,54 @@ const ProfileTdee = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Gewicht (kg)</label>
-            <input
-              type="number"
-              step="0.1"
+            <NumericInput
               value={biometrics.weight}
-              onChange={(e) => updateBiometrics({ weight: Number(e.target.value) || 0 })}
+              min={30}
+              max={250}
+              onChange={(val) => updateBiometrics({ weight: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">KFA (%)</label>
-            <input
-              type="number"
-              step="0.1"
+            <NumericInput
               value={biometrics.bfPct}
-              onChange={(e) => updateBiometrics({ bfPct: Number(e.target.value) || 0 })}
+              min={3}
+              max={60}
+              onChange={(val) => updateBiometrics({ bfPct: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">SMM (kg)</label>
-            <input
-              type="number"
-              step="0.01"
+            <NumericInput
               value={biometrics.smm}
-              onChange={(e) => updateBiometrics({ smm: Number(e.target.value) || 0 })}
+              min={10}
+              max={100}
+              onChange={(val) => updateBiometrics({ smm: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Größe (cm)</label>
-            <input
-              type="number"
+            <NumericInput
               value={biometrics.height}
-              onChange={(e) => updateBiometrics({ height: Number(e.target.value) || 0 })}
+              allowDecimal={false}
+              min={120}
+              max={230}
+              onChange={(val) => updateBiometrics({ height: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">NEAT Baseline</label>
-            <input
-              type="number"
-              step="500"
+            <NumericInput
               value={biometrics.stepsBaseline}
-              onChange={(e) => updateBiometrics({ stepsBaseline: Number(e.target.value) || 10000 })}
+              allowDecimal={false}
+              min={1000}
+              max={40000}
+              fallbackValue={10000}
+              onChange={(val) => updateBiometrics({ stepsBaseline: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
@@ -168,11 +175,13 @@ const ProfileTdee = () => {
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                 Kalibrierter Restday-TDEE (kcal)
               </label>
-              <input
-                type="number"
-                step="50"
+              <NumericInput
                 value={biometrics.calibratedTdeeRest}
-                onChange={(e) => updateBiometrics({ calibratedTdeeRest: Number(e.target.value) || 2350 })}
+                allowDecimal={false}
+                min={1000}
+                max={6000}
+                fallbackValue={2350}
+                onChange={(val) => updateBiometrics({ calibratedTdeeRest: val })}
                 className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
               />
             </div>
@@ -180,11 +189,13 @@ const ProfileTdee = () => {
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                 Kalibrierter Trainingstag-TDEE (kcal)
               </label>
-              <input
-                type="number"
-                step="50"
+              <NumericInput
                 value={biometrics.calibratedTdeeTrain}
-                onChange={(e) => updateBiometrics({ calibratedTdeeTrain: Number(e.target.value) || 2650 })}
+                allowDecimal={false}
+                min={1000}
+                max={7000}
+                fallbackValue={2650}
+                onChange={(val) => updateBiometrics({ calibratedTdeeTrain: val })}
                 className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
               />
             </div>
@@ -221,15 +232,14 @@ const ProfileTdee = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
           <div>
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-              Prio 1: Protein (g/kg, 2.0–2.2)
+              Prio 1: Protein (g/kg, 2,0–2,2)
             </label>
-            <input
-              type="number"
-              step="0.05"
-              min="1.8"
-              max="2.6"
+            <NumericInput
               value={phaseConfig.proteinFactor}
-              onChange={(e) => updatePhaseConfig({ proteinFactor: Number(e.target.value) || 2.15 })}
+              min={1.6}
+              max={2.8}
+              fallbackValue={2.15}
+              onChange={(val) => updatePhaseConfig({ proteinFactor: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
@@ -237,10 +247,13 @@ const ProfileTdee = () => {
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
               Prio 2: Fett Restday (g)
             </label>
-            <input
-              type="number"
+            <NumericInput
               value={phaseConfig.fatGramsRest}
-              onChange={(e) => updatePhaseConfig({ fatGramsRest: Number(e.target.value) || 75 })}
+              allowDecimal={false}
+              min={30}
+              max={150}
+              fallbackValue={75}
+              onChange={(val) => updatePhaseConfig({ fatGramsRest: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
@@ -248,10 +261,13 @@ const ProfileTdee = () => {
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
               Prio 2: Fett Trainingstag (g)
             </label>
-            <input
-              type="number"
+            <NumericInput
               value={phaseConfig.fatGramsTrain}
-              onChange={(e) => updatePhaseConfig({ fatGramsTrain: Number(e.target.value) || 65 })}
+              allowDecimal={false}
+              min={30}
+              max={150}
+              fallbackValue={65}
+              onChange={(val) => updatePhaseConfig({ fatGramsTrain: val })}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
             />
           </div>
@@ -279,15 +295,36 @@ const ProfileTdee = () => {
           <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="font-bold text-gray-900 dark:text-white">🛌 Restday Ziel-Budget</div>
             <div className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-              <strong>{restTargets.kcal} kcal</strong> | P: <strong>{restTargets.protein}g</strong> | KH: <strong>{restTargets.carbs}g</strong> | F: <strong>{restTargets.fat}g</strong>
+              <strong>{restTargets.kcal} kcal</strong> | P: <strong>{restTargets.protein}g</strong> ({Math.round(((restTargets.protein * 4) / Math.max(1, restTargets.kcal)) * 100)}%) | KH: <strong>{restTargets.carbs}g</strong> ({Math.round(((restTargets.carbs * 4) / Math.max(1, restTargets.kcal)) * 100)}%) | F: <strong>{restTargets.fat}g</strong> ({Math.round(((restTargets.fat * 9) / Math.max(1, restTargets.kcal)) * 100)}%)
             </div>
           </div>
           <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="font-bold text-gray-900 dark:text-white">🏋️ Trainingstag Ziel-Budget</div>
             <div className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-              <strong>{trainTargets.kcal} kcal</strong> | P: <strong>{trainTargets.protein}g</strong> | KH: <strong>{trainTargets.carbs}g</strong> | F: <strong>{trainTargets.fat}g</strong>
+              <strong>{trainTargets.kcal} kcal</strong> | P: <strong>{trainTargets.protein}g</strong> ({Math.round(((trainTargets.protein * 4) / Math.max(1, trainTargets.kcal)) * 100)}%) | KH: <strong>{trainTargets.carbs}g</strong> ({Math.round(((trainTargets.carbs * 4) / Math.max(1, trainTargets.kcal)) * 100)}%) | F: <strong>{trainTargets.fat}g</strong> ({Math.round(((trainTargets.fat * 9) / Math.max(1, trainTargets.kcal)) * 100)}%)
             </div>
           </div>
+        </div>
+
+        {/* Transparent Calculation Breakdown */}
+        <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 space-y-2 text-xs text-gray-700 dark:text-gray-200">
+          <div className="font-bold text-blue-900 dark:text-blue-200 text-sm">
+            📐 Rechenweg &amp; Prozent-Aufschlüsselung
+          </div>
+          <ul className="space-y-1 list-disc list-inside">
+            <li>
+              <strong>FFM:</strong> {fmtDe(biometrics.weight)} kg × (1 − {fmtDe(biometrics.bfPct)}%) = <strong>{fmtDe(tdee.ffm)} kg</strong> • <strong>Rel. SMM:</strong> {fmtDe(biometrics.smm)} / {fmtDe(biometrics.weight)} = <strong>{fmtDe(tdee.relativeSmmPct)}%</strong>
+            </li>
+            <li>
+              <strong>BMR Ø:</strong> (Katch-McArdle {tdee.katchMcArdle} + Cunningham {tdee.cunningham}) / 2 = <strong>{tdee.bmrAvg} kcal</strong>
+            </li>
+            <li>
+              <strong>Restday-TDEE ({tdee.tdeeRest} kcal):</strong> Erhaltungskalorien am Ruhetag (inkl. {biometrics.stepsBaseline.toLocaleString('de-DE')} Schritte NEAT). Entspricht <strong>{Math.round((tdee.tdeeRest / Math.max(1, tdee.rawTdeeRest)) * 100)}%</strong> des Roh-PAL-Werts ({tdee.bmrAvg} × {fmtDe(tdee.palRest)} = {tdee.rawTdeeRest} kcal).
+            </li>
+            <li>
+              <strong>Trainingstag-TDEE ({tdee.tdeeTrain} kcal):</strong> Restday-TDEE <strong>+{tdee.tdeeTrain - tdee.tdeeRest} kcal (+{fmtDe(((tdee.tdeeTrain - tdee.tdeeRest) / Math.max(1, tdee.tdeeRest) * 100).toFixed(1))}%)</strong> durch Krafttraining (Roh-PAL: {tdee.bmrAvg} × {fmtDe(tdee.palTrain)} = {tdee.rawTdeeTrain} kcal).
+            </li>
+          </ul>
         </div>
       </div>
 
@@ -328,31 +365,31 @@ const ProfileTdee = () => {
             onChange={(e) => setSecaForm({ ...secaForm, date: e.target.value })}
             className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
           />
-          <input
-            type="number"
-            step="0.1"
+          <NumericInput
             required
             placeholder="Gewicht (kg)"
+            min={30}
+            max={250}
             value={secaForm.weight}
-            onChange={(e) => setSecaForm({ ...secaForm, weight: e.target.value })}
+            onChange={(val) => setSecaForm({ ...secaForm, weight: val })}
             className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
           />
-          <input
-            type="number"
-            step="0.1"
+          <NumericInput
             required
             placeholder="KFA (%)"
+            min={3}
+            max={60}
             value={secaForm.bfPct}
-            onChange={(e) => setSecaForm({ ...secaForm, bfPct: e.target.value })}
+            onChange={(val) => setSecaForm({ ...secaForm, bfPct: val })}
             className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
           />
-          <input
-            type="number"
-            step="0.01"
+          <NumericInput
             required
             placeholder="SMM (kg)"
+            min={10}
+            max={100}
             value={secaForm.smm}
-            onChange={(e) => setSecaForm({ ...secaForm, smm: e.target.value })}
+            onChange={(val) => setSecaForm({ ...secaForm, smm: val })}
             className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
           />
           <button
@@ -378,9 +415,9 @@ const ProfileTdee = () => {
               {secaLogs.map((s) => (
                 <tr key={s.id}>
                   <td className="px-3 py-2 font-semibold">{s.date}</td>
-                  <td className="px-3 py-2 text-right">{s.weight} kg</td>
-                  <td className="px-3 py-2 text-right">{s.bfPct} %</td>
-                  <td className="px-3 py-2 text-right">{s.smm} kg</td>
+                  <td className="px-3 py-2 text-right">{fmtDe(s.weight)} kg</td>
+                  <td className="px-3 py-2 text-right">{fmtDe(s.bfPct)} %</td>
+                  <td className="px-3 py-2 text-right">{fmtDe(s.smm)} kg</td>
                   <td className="px-3 py-2 text-gray-500">{s.notes}</td>
                 </tr>
               ))}

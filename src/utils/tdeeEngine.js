@@ -95,15 +95,17 @@ export const calculateTDEE = (biometrics = DEFAULT_BIOMETRICS, dailySteps = null
     ? Number(merged.calibratedTdeeTrain) || 2650
     : rawTdeeTrain;
 
-  // NEAT Step-Coupling: baseline is >= 10,000 steps/day (~40 kcal per 1,000 steps deviation below baseline)
-  const stepsBaseline = Number(merged.stepsBaseline) || 10000;
+  // NEAT Step-Coupling: anchored at 10,000 steps reference (~40 kcal per 1,000 steps above/below 10k)
+  const REFERENCE_STEPS = 10000;
+  const stepsBaseline = Number(merged.stepsBaseline) || REFERENCE_STEPS;
   const steps = dailySteps !== null && dailySteps !== undefined ? Number(dailySteps) : stepsBaseline;
+  const neatDeltaKcal = Math.round(((steps - REFERENCE_STEPS) / 1000) * 40);
   const stepDeficit = Math.max(0, stepsBaseline - steps);
   const neatPenaltyKcal = Math.round((stepDeficit / 1000) * 40);
   const neatBelowBaseline = steps < stepsBaseline;
 
-  const effectiveRest = Math.max(bmrData.bmrAvg, baseRest - neatPenaltyKcal);
-  const effectiveTrain = Math.max(bmrData.bmrAvg, baseTrain - neatPenaltyKcal);
+  const effectiveRest = Math.max(bmrData.bmrAvg, baseRest + neatDeltaKcal);
+  const effectiveTrain = Math.max(bmrData.bmrAvg, baseTrain + neatDeltaKcal);
   const weeklyAvg = Math.round((effectiveTrain * trainingDays + effectiveRest * restDays) / 7);
 
   // Metabolic / Insulin Sensitivity Modifier (low BF ~11% and high relative SMM > 43%)
@@ -131,6 +133,7 @@ export const calculateTDEE = (biometrics = DEFAULT_BIOMETRICS, dailySteps = null
     stepsBaseline,
     neatBelowBaseline,
     neatPenaltyKcal,
+    neatDeltaKcal,
     relativeSmmPct,
     highInsulinSensitivity,
   };

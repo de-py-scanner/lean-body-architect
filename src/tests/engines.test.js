@@ -29,6 +29,11 @@ describe('TDEE & Metabolism Engine', () => {
     expect(tdeeLowSteps.neatBelowBaseline).toBe(true);
     expect(tdeeLowSteps.neatPenaltyKcal).toBe(200);
     expect(tdeeLowSteps.tdeeRest).toBe(2150);
+
+    const tdeeHighBaseline = calculateTDEE({ ...DEFAULT_BIOMETRICS, stepsBaseline: 12500 });
+    expect(tdeeHighBaseline.neatDeltaKcal).toBe(100);
+    expect(tdeeHighBaseline.tdeeRest).toBe(2450);
+    expect(tdeeHighBaseline.tdeeTrain).toBe(2750);
   });
 });
 
@@ -148,7 +153,8 @@ describe('Day / Week / Year Progress Aggregator', () => {
     const phaseConfig = { phase: 'cut', proteinFactor: 2.15, fatGramsRest: 75, fatGramsTrain: 65 };
     const day = aggregateDay('2026-12-14', sampleLogs, DEFAULT_BIOMETRICS, phaseConfig);
     expect(day.totals.kcal).toBe(1969);
-    expect(day.deltaKcal).toBe(-31);
+    // 10,500 steps adds +20 kcal NEAT -> target 2020 kcal -> 1969 - 2020 = -51
+    expect(day.deltaKcal).toBe(-51);
 
     const week = aggregateWeek('2026-12-15', sampleLogs, DEFAULT_BIOMETRICS, phaseConfig);
     expect(week.loggedDaysCount).toBe(2);

@@ -16,6 +16,7 @@ const DEFAULT_SYNC_CONFIG = {
   enabled: true,
   provider: 'gdrive_webhook', // 'gdrive_webhook' | 'github_gist' | 'local_auto_backup'
   gdriveWebhookUrl: '',
+  gdriveSecret: '',
   githubToken: '',
   githubGistId: '',
   lastSyncedAt: null,
@@ -70,11 +71,66 @@ export const buildMagicSyncUrl = () => {
   return `${baseUrl}?gdrive=${encodeURIComponent(config.gdriveWebhookUrl.trim())}`;
 };
 
-export const buildSyncPayload = () => ({
-  version: '1.0.0',
-  updatedAt: new Date().toISOString(),
-  data: loadData(),
-});
+export const buildSyncPayload = () => {
+  const data = loadData();
+  return {
+    version: data.version || '1.0.0',
+    updatedAt: new Date().toISOString(),
+    data,
+  };
+};
+
+const getTimestampMs = (value) => {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+};
+
+const mergeIdSet = (localArr, remoteArr) =>
+  Array.from(
+    new Set(
+      [
+        ...(Array.isArray(localArr) ? localArr : []),
+        ...(Array.isArray(remoteArr) ? remoteArr : []),
+      ].filter(Boolean)
+    )
+  );
+
+const mergeCollectionById = (localItems = [], remoteItems = [], deletedSet = new Set()) => {
+  const map = new Map();
+  let changed = false;
+
+  (localItems || []).forEach((item) => {
+    if (!item || !item.id) return;
+    if (deletedSet.has(item.id)) {
+      changed = true;
+      return;
+    }
+    map.set(item.id, item);
+  });
+
+  (remoteItems || []).forEach((remoteItem) => {
+    if (!remoteItem || !remoteItem.id || deletedSet.has(remoteItem.id)) return;
+    const localItem = map.get(remoteItem.id);
+    if (!localItem) {
+      map.set(remoteItem.id, remoteItem);
+      changed = true;
+    } else if (getTimestampMs(remoteItem.updatedAt) > getTimestampMs(localItem.updatedAt)) {
+      map.set(remoteItem.id, remoteItem);
+      changed = true;
+    }
+  });
+
+  return { items: Array.from(map.values()), changed };
+};
+
+const mergeSingletonByTimestamp = (localObj, remoteObj) => {
+  if (!remoteObj || typeof remoteObj !== 'object') return localObj;
+  const remoteTs = getTimestampMs(remoteObj.updatedAt);
+  if (remoteTs === 0) return localObj;
+  const localTs = getTimestampMs(localObj?.updatedAt);
+  return remoteTs > localTs ? { ...(localObj || {}), ...remoteObj } : localObj;
+};
 
 export const mergeRemotePayload = (remotePayload) => {
   if (!remotePayload || !remotePayload.data) {
@@ -84,68 +140,120 @@ export const mergeRemotePayload = (remotePayload) => {
   const localData = loadData();
   const remoteData = remotePayload.data;
 
+  // Merge tombstone deletion sets (union of local + remote)
+  const mergedDeletedIds = {
+    meals: mergeIdSet(localData.deletedIds?.meals, remoteData.deletedIds?.meals),
+    customFoods: mergeIdSet(localData.deletedIds?.customFoods, remoteData.deletedIds?.customFoods),
+    recipes: mergeIdSet(localData.deletedIds?.recipes, remoteData.deletedIds?.recipes),
+    secaLogs: mergeIdSet(localData.deletedIds?.secaLogs, remoteData.deletedIds?.secaLogs),
+  };
+
+  const deletedMeals = new Set(mergedDeletedIds.meals);
+  const deletedFoods = new Set(mergedDeletedIds.customFoods);
+  const deletedRecipes = new Set(mergedDeletedIds.recipes);
+  const deletedSeca = new Set(mergedDeletedIds.secaLogs);
+
   const mergedDailyLogs = { ...(localData.dailyLogs || {}) };
   let mergedDays = 0;
 
+  // Purge tombstoned meals from local-only days
+  Object.entries(mergedDailyLogs).forEach(([dateKey, localLog]) => {
+    if (remoteData.dailyLogs && Object.prototype.hasOwnProperty.call(remoteData.dailyLogs, dateKey)) {
+      return;
+    }
+    const meals = localLog?.meals || [];
+    const filteredMeals = meals.filter((m) => m && m.id && !deletedMeals.has(m.id));
+    if (filteredMeals.length !== meals.length) {
+      mergedDailyLogs[dateKey] = {
+        ...localLog,
+        meals: filteredMeals,
+      };
+      mergedDays++;
+    }
+  });
+
+  // Merge days present in remote
   Object.entries(remoteData.dailyLogs || {}).forEach(([dateKey, remoteLog]) => {
     const localLog = mergedDailyLogs[dateKey];
     if (!localLog) {
-      mergedDailyLogs[dateKey] = remoteLog;
+      const filteredMeals = (remoteLog?.meals || []).filter((m) => m && m.id && !deletedMeals.has(m.id));
+      mergedDailyLogs[dateKey] = {
+        ...remoteLog,
+        meals: filteredMeals,
+      };
       mergedDays++;
     } else {
-      const localMeals = localLog.meals || [];
-      const remoteMeals = remoteLog.meals || [];
-      const mealMap = new Map();
-      localMeals.forEach((m) => mealMap.set(m.id, m));
-      let added = false;
-      remoteMeals.forEach((rm) => {
-        if (!mealMap.has(rm.id)) {
-          mealMap.set(rm.id, rm);
-          added = true;
+      const mealsResult = mergeCollectionById(localLog.meals, remoteLog?.meals, deletedMeals);
+
+      const localMetaTs = getTimestampMs(localLog.metaUpdatedAt);
+      const remoteMetaTs = getTimestampMs(remoteLog?.metaUpdatedAt);
+      let isTrainingDay = localLog.isTrainingDay;
+      let steps = localLog.steps ?? 0;
+      let metaUpdatedAt = localLog.metaUpdatedAt;
+      let metaChanged = false;
+      let metaTsUpdated = false;
+
+      if (remoteMetaTs > localMetaTs) {
+        if (remoteLog.isTrainingDay !== undefined && remoteLog.isTrainingDay !== localLog.isTrainingDay) {
+          isTrainingDay = remoteLog.isTrainingDay;
+          metaChanged = true;
         }
-      });
-      if (added) {
-        mergedDailyLogs[dateKey] = {
+        if (remoteLog.steps !== undefined && remoteLog.steps !== localLog.steps) {
+          steps = remoteLog.steps;
+          metaChanged = true;
+        }
+        metaUpdatedAt = remoteLog.metaUpdatedAt;
+        metaTsUpdated = true;
+      } else if (remoteMetaTs === 0 && localMetaTs === 0) {
+        const maxSteps = Math.max(localLog.steps || 0, remoteLog?.steps || 0);
+        if (maxSteps !== (localLog.steps || 0)) {
+          steps = maxSteps;
+          metaChanged = true;
+        }
+      }
+
+      if (mealsResult.changed || metaChanged || metaTsUpdated) {
+        const nextLog = {
           ...localLog,
-          meals: Array.from(mealMap.values()),
-          steps: Math.max(localLog.steps || 0, remoteLog.steps || 0),
+          meals: mealsResult.items,
+          isTrainingDay,
+          steps,
         };
-        mergedDays++;
+        if (metaUpdatedAt) {
+          nextLog.metaUpdatedAt = metaUpdatedAt;
+        }
+        mergedDailyLogs[dateKey] = nextLog;
+        if (mealsResult.changed || metaChanged) {
+          mergedDays++;
+        }
       }
     }
   });
 
-  // Merge custom foods by id
-  const foodMap = new Map();
-  (localData.customFoods || []).forEach((f) => foodMap.set(f.id, f));
-  (remoteData.customFoods || []).forEach((f) => {
-    if (!foodMap.has(f.id)) foodMap.set(f.id, f);
-  });
+  // Merge custom foods by id + updatedAt, excluding tombstones
+  const mergedFoods = mergeCollectionById(localData.customFoods, remoteData.customFoods, deletedFoods);
 
-  // Merge recipes by id
-  const recipeMap = new Map();
-  (localData.recipes || []).forEach((r) => recipeMap.set(r.id, r));
-  (remoteData.recipes || []).forEach((r) => {
-    if (!recipeMap.has(r.id)) recipeMap.set(r.id, r);
-  });
+  // Merge recipes by id + updatedAt, excluding tombstones
+  const mergedRecipes = mergeCollectionById(localData.recipes, remoteData.recipes, deletedRecipes);
 
-  // Merge Seca logs by id (ignore legacy dummy 'seca_initial')
-  const secaMap = new Map();
-  (localData.secaLogs || [])
-    .filter((s) => s.id !== 'seca_initial')
-    .forEach((s) => secaMap.set(s.id, s));
-  (remoteData.secaLogs || [])
-    .filter((s) => s.id !== 'seca_initial')
-    .forEach((s) => {
-      if (!secaMap.has(s.id)) secaMap.set(s.id, s);
-    });
+  // Merge Seca logs by id + updatedAt (ignore legacy dummy 'seca_initial' & tombstones)
+  const localSeca = (localData.secaLogs || []).filter((s) => s && s.id !== 'seca_initial');
+  const remoteSeca = (remoteData.secaLogs || []).filter((s) => s && s.id !== 'seca_initial');
+  const mergedSeca = mergeCollectionById(localSeca, remoteSeca, deletedSeca);
+
+  // Merge biometrics & phaseConfig using updatedAt (keep local if remote has no timestamp)
+  const mergedBiometrics = mergeSingletonByTimestamp(localData.biometrics, remoteData.biometrics);
+  const mergedPhaseConfig = mergeSingletonByTimestamp(localData.phaseConfig, remoteData.phaseConfig);
 
   saveData({
     ...localData,
+    biometrics: mergedBiometrics,
+    phaseConfig: mergedPhaseConfig,
     dailyLogs: mergedDailyLogs,
-    customFoods: Array.from(foodMap.values()),
-    recipes: Array.from(recipeMap.values()),
-    secaLogs: Array.from(secaMap.values()).sort((a, b) => b.date.localeCompare(a.date)),
+    customFoods: mergedFoods.items,
+    recipes: mergedRecipes.items,
+    secaLogs: mergedSeca.items.sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    deletedIds: mergedDeletedIds,
   });
 
   return {
@@ -170,8 +278,10 @@ const syncWithGoogleDriveWebhook = async (config) => {
     throw new Error('Bitte zuerst deine Google Apps Script Web-App-URL in den Einstellungen eintragen.');
   }
 
+  const secret = config.gdriveSecret?.trim() || '';
   const separator = url.includes('?') ? '&' : '?';
-  const getRes = await fetch(`${url}${separator}t=${Date.now()}`, {
+  const tokenQuery = secret ? `&token=${encodeURIComponent(secret)}` : '';
+  const getRes = await fetch(`${url}${separator}t=${Date.now()}${tokenQuery}`, {
     method: 'GET',
     redirect: 'follow',
   });
@@ -181,21 +291,28 @@ const syncWithGoogleDriveWebhook = async (config) => {
 
   let mergedDays = 0;
   const remoteJson = await parseGoogleAppsScriptResponse(getRes);
+  if (remoteJson?.error) {
+    throw new Error(`Google Drive Fehler: ${remoteJson.error}`);
+  }
   if (remoteJson && remoteJson.data) {
     mergedDays = mergeRemotePayload(remoteJson).mergedDays;
   }
 
   const payload = buildSyncPayload();
+  const postPayload = secret ? { ...payload, secret } : payload;
   const postRes = await fetch(url, {
     method: 'POST',
     redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(postPayload),
   });
   if (!postRes.ok) {
     throw new Error(`Google Drive POST fehlgeschlagen (${postRes.status})`);
   }
-  await parseGoogleAppsScriptResponse(postRes);
+  const postJson = await parseGoogleAppsScriptResponse(postRes);
+  if (postJson?.error) {
+    throw new Error(`Google Drive Fehler: ${postJson.error}`);
+  }
 
   return {
     provider: 'Google Drive',
@@ -325,13 +442,23 @@ export const performCloudSync = async () => {
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Lean Body Architect - Google Drive & Google Sheets Auto-Sync (Code.gs)
 // 1. Google Sheet öffnen -> Erweiterungen -> Apps Script
 // 2. Code einfügen & speichern (Strg+S)
-// 3. Funktion "testDoPost" einmal ausführen & Berechtigungen zulassen
-// 4. Bereitstellen -> Neue Bereitstellung -> Web-App (Ausführen als: Ich, Zugriff: Jeder)
-// 5. Web-App-URL (/exec) in Lean Body Architect -> Settings & Sync eintragen
+// 3. Optional: SYNC_SECRET setzen und in der App unter Settings & Sync identisch eintragen
+// 4. Funktion "testDoPost" einmal ausführen & Berechtigungen zulassen
+// 5. Bereitstellen -> Neue Bereitstellung -> Web-App (Ausführen als: Ich, Zugriff: Jeder)
+// 6. Web-App-URL (/exec) in Lean Body Architect -> Settings & Sync eintragen
 
 const FILE_NAME = 'lean_body_architect_sync.json';
+const SYNC_SECRET = '';
 
-function doGet() {
+function doGet(e) {
+  if (SYNC_SECRET) {
+    const token = e && e.parameter ? e.parameter.token : '';
+    if (token !== SYNC_SECRET) {
+      return ContentService.createTextOutput(JSON.stringify({ error: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+
   const files = DriveApp.getFilesByName(FILE_NAME);
   if (!files.hasNext()) {
     return ContentService.createTextOutput(JSON.stringify({ data: { dailyLogs: {} } }))
@@ -343,7 +470,30 @@ function doGet() {
 }
 
 function doPost(e) {
-  const content = e.postData.contents;
+  const rawContent = e && e.postData ? e.postData.contents : '{}';
+  let payload;
+  try {
+    payload = JSON.parse(rawContent);
+  } catch (parseErr) {
+    return ContentService.createTextOutput(JSON.stringify({ error: 'Invalid JSON' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  if (SYNC_SECRET) {
+    const secret = payload && payload.secret ? payload.secret : '';
+    if (secret !== SYNC_SECRET) {
+      return ContentService.createTextOutput(JSON.stringify({ error: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+
+  let content = rawContent;
+  if (payload && Object.prototype.hasOwnProperty.call(payload, 'secret')) {
+    const copy = Object.assign({}, payload);
+    delete copy.secret;
+    content = JSON.stringify(copy);
+  }
+
   const files = DriveApp.getFilesByName(FILE_NAME);
   if (files.hasNext()) {
     files.next().setContent(content);
@@ -354,7 +504,6 @@ function doPost(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (ss) {
-      const payload = JSON.parse(content);
       const dailyLogs = (payload.data && payload.data.dailyLogs) || {};
       const sheet = ss.getSheets()[0];
       sheet.clearContents();
@@ -401,7 +550,10 @@ function doPost(e) {
 function testDoPost() {
   const mockEvent = {
     postData: {
-      contents: JSON.stringify({ data: { dailyLogs: {} } })
+      contents: JSON.stringify({
+        secret: SYNC_SECRET,
+        data: { dailyLogs: {} }
+      })
     }
   };
   Logger.log(doPost(mockEvent).getContent());

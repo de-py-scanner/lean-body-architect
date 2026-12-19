@@ -54,7 +54,7 @@ export const searchOpenFoodFacts = async (query, pageSize = 12) => {
   const trimmed = (query || '').trim();
   if (!trimmed) return [];
 
-  const cacheKey = `q:${trimmed.toLowerCase()}`;
+  const cacheKey = `q:${trimmed.toLowerCase()}:${pageSize}`;
   const cache = loadCache();
   if (cache[cacheKey] && Date.now() - cache[cacheKey].ts < CACHE_TTL_MS) {
     return cache[cacheKey].results;

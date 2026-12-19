@@ -1,12 +1,15 @@
 import { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import { searchOpenFoodFacts } from '../utils/openFoodFacts';
 import { calculateRecipePortion } from '../utils/coachingEngine';
+import { fmtDe } from '../utils/formatters';
 import {
   parseVoiceMealHybrid,
   loadGeminiApiKey,
   loadGeminiModel,
 } from '../utils/voiceMealParser';
+import NumericInput from './NumericInput';
 
 const MEAL_SLOTS = ['Frühstück', 'Mittagessen', 'Pre-Workout', 'Post-Workout', 'Abendessen', 'Snack'];
 
@@ -21,14 +24,15 @@ const FoodLogger = () => {
     loggerInitialTab,
   } = useApp();
 
+  const { showToast } = useToast();
   const [tab, setTab] = useState(loggerInitialTab || 'voice'); // 'voice' | 'off' | 'local' | 'recipes' | 'manual'
   const [mealSlot, setMealSlot] = useState('Frühstück');
-  const [query, setQuery] = useState('');
+  const [offQuery, setOffQuery] = useState('');
+  const [localQuery, setLocalQuery] = useState('');
   const [grams, setGrams] = useState(100);
   const [offResults, setOffResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
 
   // Voice-to-Macros state
   const [isListening, setIsListening] = useState(false);
@@ -41,8 +45,8 @@ const FoodLogger = () => {
   const transcriptRef = useRef('');
   const analyzeOnStopRef = useRef(false);
 
-  const hasGeminiKey = Boolean(loadGeminiApiKey());
-  const activeGeminiModel = loadGeminiModel();
+  const [hasGeminiKey] = useState(() => Boolean(loadGeminiApiKey()));
+  const [activeGeminiModel] = useState(() => loadGeminiModel());
   const speechSupported =
     typeof window !== 'undefined' &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -72,8 +76,7 @@ const FoodLogger = () => {
   const [servingsMap, setServingsMap] = useState({});
 
   const flashFeedback = (msg) => {
-    setFeedback(msg);
-    setTimeout(() => setFeedback(''), 3500);
+    showToast(msg, { type: 'success' });
   };
 
   const analyzeTranscript = async (textToParse) => {
@@ -223,11 +226,11 @@ const FoodLogger = () => {
 
   const handleOffSearch = async (e) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    if (!offQuery.trim()) return;
     setLoading(true);
     setError('');
     try {
-      const results = await searchOpenFoodFacts(query);
+      const results = await searchOpenFoodFacts(offQuery);
       setOffResults(results);
       if (results.length === 0) {
         setError('Keine Treffer bei Open Food Facts gefunden. Probiere einen anderen Begriff oder Barcode.');
@@ -287,7 +290,7 @@ const FoodLogger = () => {
   };
 
   const filteredLocal = customFoods.filter((f) =>
-    `${f.name} ${f.brand || ''}`.toLowerCase().includes(query.toLowerCase())
+    `${f.name} ${f.brand || ''}`.toLowerCase().includes(localQuery.toLowerCase())
   );
 
   return (
@@ -317,11 +320,14 @@ const FoodLogger = () => {
             {tab !== 'voice' && tab !== 'manual' && tab !== 'recipes' && (
               <div className="flex items-center gap-1.5">
                 <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Menge (g):</label>
-                <input
-                  type="number"
-                  min="1"
+                <NumericInput
+                  allowDecimal={false}
+                  min={1}
+                  max={5000}
+                  fallbackValue={100}
+                  ariaLabel="Menge in Gramm"
                   value={grams}
-                  onChange={(e) => setGrams(e.target.value)}
+                  onChange={(val) => setGrams(val)}
                   className="w-20 px-2.5 py-2 rounded-lg text-sm font-semibold bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
                 />
               </div>
@@ -335,12 +341,6 @@ const FoodLogger = () => {
             </button>
           </div>
         </div>
-
-        {feedback && (
-          <div className="mb-4 p-3 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200 text-sm font-semibold">
-            {feedback}
-          </div>
-        )}
 
         {/* Source Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-gray-700 pb-3 mb-4">
@@ -493,37 +493,47 @@ const FoodLogger = () => {
                             />
                           </td>
                           <td className="px-2 py-2 text-right">
-                            <input
-                              type="number"
+                            <NumericInput
+                              allowDecimal={false}
+                              min={0}
+                              max={10000}
+                              fallbackValue={0}
+                              ariaLabel={`Kalorien ${item.name}`}
                               value={item.kcal}
-                              onChange={(e) => updateVoiceItem(item.id, 'kcal', e.target.value)}
+                              onChange={(val) => updateVoiceItem(item.id, 'kcal', val)}
                               className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right font-semibold"
                             />
                           </td>
                           <td className="px-2 py-2 text-right">
-                            <input
-                              type="number"
-                              step="0.1"
+                            <NumericInput
+                              min={0}
+                              max={1000}
+                              fallbackValue={0}
+                              ariaLabel={`Protein ${item.name}`}
                               value={item.protein}
-                              onChange={(e) => updateVoiceItem(item.id, 'protein', e.target.value)}
+                              onChange={(val) => updateVoiceItem(item.id, 'protein', val)}
                               className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right text-emerald-600 dark:text-emerald-400 font-semibold"
                             />
                           </td>
                           <td className="px-2 py-2 text-right">
-                            <input
-                              type="number"
-                              step="0.1"
+                            <NumericInput
+                              min={0}
+                              max={1500}
+                              fallbackValue={0}
+                              ariaLabel={`Kohlenhydrate ${item.name}`}
                               value={item.carbs}
-                              onChange={(e) => updateVoiceItem(item.id, 'carbs', e.target.value)}
+                              onChange={(val) => updateVoiceItem(item.id, 'carbs', val)}
                               className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right"
                             />
                           </td>
                           <td className="px-2 py-2 text-right">
-                            <input
-                              type="number"
-                              step="0.1"
+                            <NumericInput
+                              min={0}
+                              max={1000}
+                              fallbackValue={0}
+                              ariaLabel={`Fett ${item.name}`}
                               value={item.fat}
-                              onChange={(e) => updateVoiceItem(item.id, 'fat', e.target.value)}
+                              onChange={(val) => updateVoiceItem(item.id, 'fat', val)}
                               className="w-16 px-1.5 py-1 rounded bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-right"
                             />
                           </td>
@@ -548,12 +558,12 @@ const FoodLogger = () => {
                         <td colSpan="2" className="px-3 py-2.5">
                           Summe ({mealSlot})
                         </td>
-                        <td className="px-3 py-2.5 text-right">{voiceTotals.kcal} kcal</td>
+                        <td className="px-3 py-2.5 text-right">{fmtDe(voiceTotals.kcal)} kcal</td>
                         <td className="px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400">
-                          {voiceTotals.protein}g
+                          {fmtDe(voiceTotals.protein)}g
                         </td>
-                        <td className="px-3 py-2.5 text-right">{voiceTotals.carbs}g</td>
-                        <td className="px-3 py-2.5 text-right">{voiceTotals.fat}g</td>
+                        <td className="px-3 py-2.5 text-right">{fmtDe(voiceTotals.carbs)}g</td>
+                        <td className="px-3 py-2.5 text-right">{fmtDe(voiceTotals.fat)}g</td>
                         <td colSpan="2" />
                       </tr>
                     </tfoot>
@@ -570,8 +580,8 @@ const FoodLogger = () => {
             <form onSubmit={handleOffSearch} className="flex gap-2">
               <input
                 type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                value={offQuery}
+                onChange={(e) => setOffQuery(e.target.value)}
                 placeholder="Produktname oder Barcode (z. B. Magerquark, Haferflocken, 4008400404127)..."
                 className="flex-1 px-4 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
               />
@@ -603,16 +613,16 @@ const FoodLogger = () => {
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
                       <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">
-                        {item.kcalPer100g} kcal/100g
+                        {fmtDe(item.kcalPer100g)} kcal/100g
                       </span>
                       <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
-                        P: {item.proteinPer100g}g
+                        P: {fmtDe(item.proteinPer100g)}g
                       </span>
                       <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                        KH: {item.carbsPer100g}g
+                        KH: {fmtDe(item.carbsPer100g)}g
                       </span>
                       <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200">
-                        F: {item.fatPer100g}g
+                        F: {fmtDe(item.fatPer100g)}g
                       </span>
                     </div>
                   </div>
@@ -646,8 +656,8 @@ const FoodLogger = () => {
           <div className="space-y-4">
             <input
               type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={localQuery}
+              onChange={(e) => setLocalQuery(e.target.value)}
               placeholder="Lokale Lebensmittel filtern..."
               className="w-full px-4 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
@@ -663,7 +673,7 @@ const FoodLogger = () => {
                       {food.name}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                      100g: <strong>{food.kcalPer100g} kcal</strong> | P {food.proteinPer100g}g | KH {food.carbsPer100g}g | F {food.fatPer100g}g
+                      100g: <strong>{fmtDe(food.kcalPer100g)} kcal</strong> | P {fmtDe(food.proteinPer100g)}g | KH {fmtDe(food.carbsPer100g)}g | F {fmtDe(food.fatPer100g)}g
                     </div>
                   </div>
                   <button
@@ -702,14 +712,14 @@ const FoodLogger = () => {
                       <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                         Gegessene Portionen:
                       </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0.5"
+                      <NumericInput
+                        min={0.5}
                         max={recipe.servings}
+                        fallbackValue={1}
+                        ariaLabel={`Gegessene Portionen ${recipe.name}`}
                         value={eaten}
-                        onChange={(e) =>
-                          setServingsMap((prev) => ({ ...prev, [recipe.id]: e.target.value }))
+                        onChange={(val) =>
+                          setServingsMap((prev) => ({ ...prev, [recipe.id]: val }))
                         }
                         className="w-16 px-2 py-1 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
                       />
@@ -719,7 +729,7 @@ const FoodLogger = () => {
                       onClick={() => logRecipe(recipe)}
                       className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
                     >
-                      + Loggen ({portion.kcal} kcal / {portion.protein}g P)
+                      + Loggen ({fmtDe(portion.kcal)} kcal / {fmtDe(portion.protein)}g P)
                     </button>
                   </div>
                 </div>
@@ -746,37 +756,39 @@ const FoodLogger = () => {
               onChange={(e) => setManual({ ...manual, amountLabel: e.target.value })}
               className="px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
-            <input
-              type="number"
+            <NumericInput
+              allowDecimal={false}
+              min={0}
+              max={10000}
               required
               placeholder="Kalorien (kcal)"
               value={manual.kcal}
-              onChange={(e) => setManual({ ...manual, kcal: e.target.value })}
-              className="px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
+              onChange={(val) => setManual({ ...manual, kcal: val })}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
-            <input
-              type="number"
-              step="0.1"
+            <NumericInput
+              min={0}
+              max={1000}
               placeholder="Protein (g)"
               value={manual.protein}
-              onChange={(e) => setManual({ ...manual, protein: e.target.value })}
-              className="px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
+              onChange={(val) => setManual({ ...manual, protein: val })}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
-            <input
-              type="number"
-              step="0.1"
+            <NumericInput
+              min={0}
+              max={1500}
               placeholder="Kohlenhydrate (g)"
               value={manual.carbs}
-              onChange={(e) => setManual({ ...manual, carbs: e.target.value })}
-              className="px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
+              onChange={(val) => setManual({ ...manual, carbs: val })}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
-            <input
-              type="number"
-              step="0.1"
+            <NumericInput
+              min={0}
+              max={1000}
               placeholder="Fett (g)"
               value={manual.fat}
-              onChange={(e) => setManual({ ...manual, fat: e.target.value })}
-              className="px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
+              onChange={(val) => setManual({ ...manual, fat: val })}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
             <div className="sm:col-span-2 lg:col-span-3">
               <button

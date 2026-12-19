@@ -105,18 +105,32 @@ const Settings = () => {
           </div>
 
           {config.provider === 'gdrive_webhook' && (
-            <div>
-              <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-                Google Apps Script Web-App-URL
-              </label>
-              <input
-                type="url"
-                placeholder="https://script.google.com/macros/s/.../exec"
-                value={config.gdriveWebhookUrl}
-                onChange={(e) => updateConfig({ gdriveWebhookUrl: e.target.value })}
-                className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
-              />
-            </div>
+            <>
+              <div>
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  Google Apps Script Web-App-URL
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  value={config.gdriveWebhookUrl}
+                  onChange={(e) => updateConfig({ gdriveWebhookUrl: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  Google Apps Script Secret (optional)
+                </label>
+                <input
+                  type="password"
+                  placeholder="Nur nötig, wenn SYNC_SECRET im Apps Script gesetzt ist"
+                  value={config.gdriveSecret || ''}
+                  onChange={(e) => updateConfig({ gdriveSecret: e.target.value })}
+                  className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+                />
+              </div>
+            </>
           )}
 
           {config.provider === 'github_gist' && (
@@ -162,11 +176,14 @@ const Settings = () => {
         </div>
 
         {magicUrl && (
-          <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-xs">
-            <div className="font-semibold text-gray-700 dark:text-gray-200 mb-1">
+          <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-xs space-y-1.5">
+            <div className="font-semibold text-gray-700 dark:text-gray-200">
               Smartphone Magic Sync Link (1-Klick-Kopplung):
             </div>
-            <code className="break-all text-blue-600 dark:text-blue-400">{magicUrl}</code>
+            <code className="break-all text-blue-600 dark:text-blue-400 block">{magicUrl}</code>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+              💡 Hinweis: Der Chrome-Browser und die installierte PWA (Startbildschirm) können getrennte <code>localStorage</code>-Speicher nutzen. Öffne den Magic Sync Link daher direkt in der jeweiligen App/dem gewünschten Browser.
+            </p>
           </div>
         )}
 

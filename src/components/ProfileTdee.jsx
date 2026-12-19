@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import { calculateTDEE } from '../utils/tdeeEngine';
 import {
   PHASES,
@@ -7,9 +8,8 @@ import {
 } from '../utils/coachingEngine';
 import { getAllSomatotypes } from '../utils/somatotypes';
 import { getLocalDateKey } from '../utils/dateUtils';
+import { fmtDe } from '../utils/formatters';
 import NumericInput from './NumericInput';
-
-const fmtDe = (val) => (val === null || val === undefined ? '—' : String(val).replace('.', ','));
 
 const ProfileTdee = () => {
   const {
@@ -20,7 +20,9 @@ const ProfileTdee = () => {
     updatePhaseConfig,
     addSecaMeasurement,
     deleteSecaMeasurement,
+    restoreSecaMeasurement,
   } = useApp();
+  const { showToast } = useToast();
 
   const [secaForm, setSecaForm] = useState({
     date: getLocalDateKey(),
@@ -46,6 +48,26 @@ const ProfileTdee = () => {
     e.preventDefault();
     addSecaMeasurement(secaForm);
     setSecaForm((prev) => ({ ...prev, notes: '' }));
+    showToast('✅ Seca-Messung gespeichert & Biometrie aktualisiert.', { type: 'success' });
+  };
+
+  const handleLoadCurrentBiometrics = () => {
+    setSecaForm((prev) => ({
+      ...prev,
+      weight: biometrics.weight,
+      bfPct: biometrics.bfPct,
+      smm: biometrics.smm,
+    }));
+    showToast('ℹ️ Aktuelle Biometrie-Werte ins Seca-Formular übernommen.', { type: 'info' });
+  };
+
+  const handleDeleteSeca = (entry) => {
+    deleteSecaMeasurement(entry.id);
+    showToast(`Seca-Messung vom ${entry.date} gelöscht.`, {
+      type: 'info',
+      actionLabel: 'Rückgängig',
+      onAction: () => restoreSecaMeasurement(entry),
+    });
   };
 
   return (
@@ -75,12 +97,12 @@ const ProfileTdee = () => {
           <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="text-xs text-gray-500 uppercase font-semibold">Restday TDEE</div>
             <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{tdee.tdeeRest} kcal</div>
-            <div className="text-xs text-gray-400">Roh-PAL ({tdee.palRest}): {tdee.rawTdeeRest} kcal</div>
+            <div className="text-xs text-gray-400">Roh-PAL ({fmtDe(tdee.palRest)}): {tdee.rawTdeeRest} kcal</div>
           </div>
           <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700">
             <div className="text-xs text-gray-500 uppercase font-semibold">Trainingstag TDEE</div>
             <div className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{tdee.tdeeTrain} kcal</div>
-            <div className="text-xs text-gray-400">Roh-PAL ({tdee.palTrain}): {tdee.rawTdeeTrain} kcal</div>
+            <div className="text-xs text-gray-400">Roh-PAL ({fmtDe(tdee.palTrain)}): {tdee.rawTdeeTrain} kcal</div>
           </div>
         </div>
 
@@ -384,13 +406,22 @@ const ProfileTdee = () => {
 
       {/* Seca Measurement History */}
       <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-gray-700 space-y-4">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white">Seca-Körperanalyse Verlauf</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Seca-Körperanalyse Verlauf</h2>
+          <button
+            type="button"
+            onClick={handleLoadCurrentBiometrics}
+            className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 text-xs font-semibold transition"
+          >
+            ↻ Aktuelle Werte übernehmen
+          </button>
+        </div>
         <form onSubmit={handleSecaSubmit} className="grid grid-cols-1 sm:grid-cols-5 gap-3">
           <input
             type="date"
             value={secaForm.date}
             onChange={(e) => setSecaForm({ ...secaForm, date: e.target.value })}
-            className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
+            className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm dark:[color-scheme:dark]"
           />
           <NumericInput
             required
@@ -457,7 +488,7 @@ const ProfileTdee = () => {
                     <td className="px-3 py-2 text-right">
                       <button
                         type="button"
-                        onClick={() => deleteSecaMeasurement(s.id)}
+                        onClick={() => handleDeleteSeca(s)}
                         className="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 text-xs font-semibold"
                         title="Messung löschen"
                       >

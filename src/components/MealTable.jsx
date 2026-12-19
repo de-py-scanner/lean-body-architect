@@ -8,7 +8,7 @@ const MEAL_SLOTS = ['Frühstück', 'Mittagessen', 'Pre-Workout', 'Post-Workout',
 
 const extractGrams = (meal) => {
   if (Number(meal?.grams) > 0) return Number(meal.grams);
-  const match = String(meal?.amountLabel || '').match(/(\d+(?:[.,]\d+)?)\s*g/i);
+  const match = String(meal?.amountLabel || '').match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|gramm)\b/i);
   return match ? Number(match[1].replace(',', '.')) : '';
 };
 
@@ -50,6 +50,15 @@ const MealTable = ({
     const baseG = extractGrams(baseMeal);
     if (num > 0 && baseG > 0) {
       const scaled = scaleMealPortion(baseMeal, { newGrams: num });
+      if (scaled.scalingSkipped) {
+        setDraft({
+          ...draft,
+          gramsInput: val,
+          grams: null,
+          scalingSkipped: true,
+        });
+        return;
+      }
       setDraft({
         ...draft,
         grams: scaled.grams,
@@ -59,6 +68,7 @@ const MealTable = ({
         protein: scaled.protein,
         carbs: scaled.carbs,
         fat: scaled.fat,
+        scalingSkipped: false,
       });
     } else {
       // No base grams available: do NOT overwrite amountLabel without scaling macros
@@ -66,6 +76,7 @@ const MealTable = ({
         ...draft,
         gramsInput: val,
         grams: num > 0 ? num : null,
+        scalingSkipped: true,
       });
     }
   };
@@ -78,10 +89,12 @@ const MealTable = ({
       grams: scaled.grams,
       gramsInput: scaled.grams || '',
       amountLabel: scaled.amountLabel,
+      ...(scaled.baseAmountLabel ? { baseAmountLabel: scaled.baseAmountLabel } : {}),
       kcal: scaled.kcal,
       protein: scaled.protein,
       carbs: scaled.carbs,
       fat: scaled.fat,
+      scalingSkipped: false,
     });
   };
 
@@ -100,6 +113,7 @@ const MealTable = ({
       mealSlot: draft.mealSlot,
       name: draft.name,
       amountLabel: draft.amountLabel,
+      ...(draft.baseAmountLabel ? { baseAmountLabel: draft.baseAmountLabel } : {}),
       grams: draft.grams,
       kcal: draft.kcal,
       protein: draft.protein,
@@ -194,7 +208,7 @@ const MealTable = ({
                           onChange={handleGramsChange}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-blue-400 dark:border-blue-500 text-sm font-semibold"
                         />
-                        {!hasBaseGrams && (
+                        {(!hasBaseGrams || draft.scalingSkipped) && (
                           <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 leading-tight">
                             ℹ️ Ohne Basisgewicht (z. B. Rezept-Portion) skaliert Gramm die Makros nicht. Nutze die Schnell-Skalierung (0,5×–2×) oder passe Makros direkt an.
                           </p>

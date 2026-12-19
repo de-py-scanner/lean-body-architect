@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import { loadSyncConfig, performCloudSync } from '../utils/cloudSync';
 import { getSomatotype } from '../utils/somatotypes';
 
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
 const Header = () => {
   const { view, setView, selectedDate, setSelectedDate, biometrics, refreshData } = useApp();
   const { isDarkMode, toggleTheme } = useTheme();
+  const { showToast } = useToast();
   const [isSyncing, setIsSyncing] = useState(false);
 
   const somatotype = getSomatotype(biometrics.somatotypeId);
@@ -31,9 +33,11 @@ const Header = () => {
     setIsSyncing(false);
     if (res.success) {
       refreshData();
-      alert(`✅ Synchronisiert (${res.totalDays} Tage, ${res.mergedDays} neu geladen)`);
+      showToast(`✅ Synchronisiert (${res.totalDays} Tage, ${res.mergedDays} neu geladen)`, {
+        type: 'success',
+      });
     } else {
-      alert(`❌ Sync-Fehler: ${res.error}`);
+      showToast(`❌ Sync-Fehler: ${res.error}`, { type: 'error', duration: 6000 });
     }
   };
 
@@ -61,7 +65,7 @@ const Header = () => {
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               aria-label="Aktives Datum"
-              className="px-2.5 py-1.5 rounded-md text-sm font-medium bg-white/15 text-white border border-white/25 focus:outline-none focus:ring-2 focus:ring-white/50"
+              className="px-2.5 py-1.5 rounded-md text-sm font-medium bg-white/15 text-white border border-white/25 focus:outline-none focus:ring-2 focus:ring-white/50 [color-scheme:dark]"
             />
             <button
               type="button"

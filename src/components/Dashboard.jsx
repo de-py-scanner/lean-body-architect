@@ -3,6 +3,8 @@ import { useApp } from '../context/AppContext';
 import { aggregateDay } from '../utils/progressAggregator';
 import { evaluateCoachingRules, getPhaseDayCount, PHASES } from '../utils/coachingEngine';
 import MealTable from './MealTable';
+import NumericInput from './NumericInput';
+import { fmtDe } from '../utils/formatters';
 
 const MacroBar = ({ label, current, target, unit, colorClass }) => {
   const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
@@ -12,11 +14,11 @@ const MacroBar = ({ label, current, target, unit, colorClass }) => {
       <div className="flex justify-between items-baseline mb-1">
         <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{label}</span>
         <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-          {remaining >= 0 ? `noch ${remaining} ${unit}` : `${Math.abs(remaining)} ${unit} über Ziel`}
+          {remaining >= 0 ? `noch ${fmtDe(remaining)} ${unit}` : `${fmtDe(Math.abs(remaining))} ${unit} über Ziel`}
         </span>
       </div>
       <div className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-        {current} <span className="text-sm font-normal text-gray-500">/ {target} {unit}</span>
+        {fmtDe(current)} <span className="text-sm font-normal text-gray-500">/ {fmtDe(target)} {unit}</span>
       </div>
       <div className="w-full h-2.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
         <div
@@ -38,6 +40,7 @@ const Dashboard = () => {
     addMealEntry,
     updateMealEntry,
     deleteMealEntry,
+    restoreMealEntry,
     updatePhaseConfig,
     openLogger,
   } = useApp();
@@ -126,12 +129,14 @@ const Dashboard = () => {
             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
               Schritte (NEAT):
             </label>
-            <input
-              type="number"
-              min="0"
-              step="500"
+            <NumericInput
+              allowDecimal={false}
+              min={0}
+              max={100000}
+              fallbackValue={0}
+              ariaLabel="Schritte (NEAT)"
               value={daySummary.steps}
-              onChange={(e) => updateDayMeta(selectedDate, { steps: Math.max(0, Number(e.target.value) || 0) })}
+              onChange={(val) => updateDayMeta(selectedDate, { steps: Math.max(0, Math.round(val) || 0) })}
               className="w-24 px-2.5 py-1.5 rounded-md text-sm font-semibold bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
           </div>
@@ -247,6 +252,7 @@ const Dashboard = () => {
           deltaKcal={daySummary.deltaKcal}
           onUpdateMeal={(mealId, updates) => updateMealEntry(selectedDate, mealId, updates)}
           onDeleteMeal={(mealId) => deleteMealEntry(selectedDate, mealId)}
+          onRestoreMeal={(meal) => restoreMealEntry(selectedDate, meal)}
           emptyMessage={`Noch keine Mahlzeiten für ${selectedDate} geloggt. Nutze 🎤 Voice loggen oder + Lebensmittel hinzufügen.`}
         />
       </div>

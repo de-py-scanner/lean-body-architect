@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { scaleMealPortion } from '../utils/coachingEngine';
+import { fmtDe } from '../utils/formatters';
+import { useToast } from '../context/ToastContext';
+import NumericInput from './NumericInput';
 
 const MEAL_SLOTS = ['Frühstück', 'Mittagessen', 'Pre-Workout', 'Post-Workout', 'Abendessen', 'Snack'];
 
 const extractGrams = (meal) => {
-  if (Number(meal.grams) > 0) return Number(meal.grams);
-  const match = String(meal.amountLabel || '').match(/(\d+(?:[.,]\d+)?)\s*g/i);
+  if (Number(meal?.grams) > 0) return Number(meal.grams);
+  const match = String(meal?.amountLabel || '').match(/(\d+(?:[.,]\d+)?)\s*g/i);
   return match ? Number(match[1].replace(',', '.')) : '';
 };
 
@@ -16,11 +19,15 @@ const MealTable = ({
   deltaKcal,
   onUpdateMeal,
   onDeleteMeal,
+  onRestoreMeal,
   emptyMessage = 'Noch keine Mahlzeiten für diesen Tag geloggt.',
 }) => {
+  const { showToast } = useToast();
   const [editingId, setEditingId] = useState(null);
   const [baseMeal, setBaseMeal] = useState(null);
   const [draft, setDraft] = useState(null);
+
+  const hasBaseGrams = Boolean(baseMeal && Number(extractGrams(baseMeal)) > 0);
 
   const startEdit = (meal) => {
     setEditingId(meal.id);
@@ -54,11 +61,11 @@ const MealTable = ({
         fat: scaled.fat,
       });
     } else {
+      // No base grams available: do NOT overwrite amountLabel without scaling macros
       setDraft({
         ...draft,
         gramsInput: val,
         grams: num > 0 ? num : null,
-        amountLabel: val ? `${val}g` : draft.amountLabel,
       });
     }
   };
@@ -75,6 +82,15 @@ const MealTable = ({
       protein: scaled.protein,
       carbs: scaled.carbs,
       fat: scaled.fat,
+    });
+  };
+
+  const handleDelete = (meal) => {
+    onDeleteMeal(meal.id);
+    showToast(`„${meal.name}“ gelöscht.`, {
+      type: 'info',
+      actionLabel: onRestoreMeal ? 'Rückgängig' : null,
+      onAction: onRestoreMeal ? () => onRestoreMeal(meal) : null,
     });
   };
 
@@ -135,7 +151,7 @@ const MealTable = ({
                             onClick={() => handleFactorClick(f)}
                             className="px-2 py-1 rounded text-xs font-bold bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 hover:bg-blue-100 dark:hover:bg-blue-800 transition"
                           >
-                            {f}×
+                            {fmtDe(f)}×
                           </button>
                         ))}
                       </div>
@@ -167,16 +183,22 @@ const MealTable = ({
                       </div>
                       <div>
                         <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">
-                          Gramm (skaliert Makros)
+                          Gramm {hasBaseGrams ? '(skaliert Makros)' : '(kein Basisgewicht)'}
                         </label>
-                        <input
-                          type="number"
-                          min="1"
+                        <NumericInput
+                          min={1}
+                          max={5000}
+                          allowDecimal={false}
                           placeholder="z. B. 250"
                           value={draft.gramsInput}
-                          onChange={(e) => handleGramsChange(e.target.value)}
+                          onChange={handleGramsChange}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-blue-400 dark:border-blue-500 text-sm font-semibold"
                         />
+                        {!hasBaseGrams && (
+                          <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 leading-tight">
+                            ℹ️ Ohne Basisgewicht (z. B. Rezept-Portion) skaliert Gramm die Makros nicht. Nutze die Schnell-Skalierung (0,5×–2×) oder passe Makros direkt an.
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -192,40 +214,46 @@ const MealTable = ({
                       </div>
                       <div>
                         <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">kcal</label>
-                        <input
-                          type="number"
+                        <NumericInput
+                          allowDecimal={false}
+                          min={0}
+                          max={10000}
+                          fallbackValue={0}
                           value={draft.kcal}
-                          onChange={(e) => setDraft({ ...draft, kcal: Number(e.target.value) || 0 })}
+                          onChange={(val) => setDraft({ ...draft, kcal: val })}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm font-semibold"
                         />
                       </div>
                       <div>
                         <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Protein (g)</label>
-                        <input
-                          type="number"
-                          step="0.1"
+                        <NumericInput
+                          min={0}
+                          max={1000}
+                          fallbackValue={0}
                           value={draft.protein}
-                          onChange={(e) => setDraft({ ...draft, protein: Number(e.target.value) || 0 })}
+                          onChange={(val) => setDraft({ ...draft, protein: val })}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm font-semibold text-emerald-600 dark:text-emerald-400"
                         />
                       </div>
                       <div>
                         <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">KH (g)</label>
-                        <input
-                          type="number"
-                          step="0.1"
+                        <NumericInput
+                          min={0}
+                          max={1500}
+                          fallbackValue={0}
                           value={draft.carbs}
-                          onChange={(e) => setDraft({ ...draft, carbs: Number(e.target.value) || 0 })}
+                          onChange={(val) => setDraft({ ...draft, carbs: val })}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm"
                         />
                       </div>
                       <div>
                         <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Fett (g)</label>
-                        <input
-                          type="number"
-                          step="0.1"
+                        <NumericInput
+                          min={0}
+                          max={1000}
+                          fallbackValue={0}
                           value={draft.fat}
-                          onChange={(e) => setDraft({ ...draft, fat: Number(e.target.value) || 0 })}
+                          onChange={(val) => setDraft({ ...draft, fat: val })}
                           className="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm"
                         />
                       </div>
@@ -235,7 +263,7 @@ const MealTable = ({
                       <button
                         type="button"
                         onClick={() => {
-                          onDeleteMeal(m.id);
+                          handleDelete(m);
                           cancelEdit();
                         }}
                         className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 text-xs font-bold"
@@ -269,12 +297,12 @@ const MealTable = ({
                 </td>
                 <td className="px-4 py-2.5 font-medium">{m.name}</td>
                 <td className="px-4 py-2.5 text-gray-500 dark:text-gray-400">{m.amountLabel}</td>
-                <td className="px-4 py-2.5 text-right font-semibold">{m.kcal}</td>
+                <td className="px-4 py-2.5 text-right font-semibold">{fmtDe(m.kcal)}</td>
                 <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {m.protein}g
+                  {fmtDe(m.protein)}g
                 </td>
-                <td className="px-4 py-2.5 text-right">{m.carbs}g</td>
-                <td className="px-4 py-2.5 text-right">{m.fat}g</td>
+                <td className="px-4 py-2.5 text-right">{fmtDe(m.carbs)}g</td>
+                <td className="px-4 py-2.5 text-right">{fmtDe(m.fat)}g</td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-2">
                   <button
                     type="button"
@@ -286,7 +314,7 @@ const MealTable = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onDeleteMeal(m.id)}
+                    onClick={() => handleDelete(m)}
                     className="px-2 py-1 rounded-md bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 font-semibold text-xs transition"
                     title="Eintrag löschen"
                   >
@@ -300,19 +328,19 @@ const MealTable = ({
         <tfoot className="bg-gray-100 dark:bg-gray-900/70 font-bold text-gray-900 dark:text-white">
           <tr>
             <td colSpan="3" className="px-4 py-3">
-              Summe vs. Tagesziel ({targets.kcal} kcal)
+              Summe vs. Tagesziel ({fmtDe(targets.kcal)} kcal)
             </td>
             <td className="px-4 py-3 text-right">
-              {totals.kcal} ({deltaKcal >= 0 ? `+${deltaKcal}` : deltaKcal})
+              {fmtDe(totals.kcal)} ({deltaKcal >= 0 ? `+${fmtDe(deltaKcal)}` : fmtDe(deltaKcal)})
             </td>
             <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">
-              {totals.protein}g / {targets.protein}g
+              {fmtDe(totals.protein)}g / {fmtDe(targets.protein)}g
             </td>
             <td className="px-4 py-3 text-right">
-              {totals.carbs}g / {targets.carbs}g
+              {fmtDe(totals.carbs)}g / {fmtDe(targets.carbs)}g
             </td>
             <td className="px-4 py-3 text-right">
-              {totals.fat}g / {targets.fat}g
+              {fmtDe(totals.fat)}g / {fmtDe(targets.fat)}g
             </td>
             <td />
           </tr>

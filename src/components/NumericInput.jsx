@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fmtDe } from '../utils/formatters';
 
 const formatForDisplay = (val) => {
   if (val === null || val === undefined || val === '') return '';
@@ -9,7 +10,8 @@ const formatForDisplay = (val) => {
  * Locale-friendly numeric input:
  * - Never snaps to 0 while clearing (fixes "085" bug)
  * - Accepts both German comma (,) and dot (.) as decimal separator
- * - Displays consistent German decimal comma when blurred
+ * - Allows temporarily typing outside [min, max] with subtle red border + inline hint
+ * - Clamps clearly on blur with fallback handling
  */
 const NumericInput = ({
   value,
@@ -21,11 +23,26 @@ const NumericInput = ({
   className = '',
   placeholder = '',
   required = false,
+  id,
+  ariaLabel,
 }) => {
   const [draftText, setDraftText] = useState('');
   const [focused, setFocused] = useState(false);
 
   const displayedText = focused ? draftText : formatForDisplay(value);
+
+  const getRangeError = (text) => {
+    if (!focused) return '';
+    const trimmed = String(text ?? '').trim();
+    if (trimmed === '' || trimmed === '-' || trimmed === ',' || trimmed === '.') return '';
+    const parsed = Number(trimmed.replace(',', '.'));
+    if (Number.isNaN(parsed)) return '';
+    if (max !== null && parsed > max) return `Max. ${fmtDe(max)}`;
+    if (min !== null && parsed < min) return `Min. ${fmtDe(min)}`;
+    return '';
+  };
+
+  const rangeError = getRangeError(draftText);
 
   const handleFocus = () => {
     setDraftText(formatForDisplay(value));
@@ -51,6 +68,7 @@ const NumericInput = ({
     const parsed = Number(normalized);
     if (!Number.isNaN(parsed)) {
       if (max !== null && parsed > max) return;
+      if (min !== null && parsed < min) return;
       onChange(parsed);
     }
   };
@@ -71,18 +89,38 @@ const NumericInput = ({
     onChange(clamped);
   };
 
+  const inputClassName = rangeError
+    ? `${className} !border-red-500 ring-1 ring-red-500 focus:outline-none focus:ring-red-500`
+    : className;
+
+  const isFullWidth = /\bw-full\b/.test(className);
+
   return (
-    <input
-      type="text"
-      inputMode={allowDecimal ? 'decimal' : 'numeric'}
-      value={displayedText}
-      placeholder={placeholder}
-      required={required}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      onChange={handleChange}
-      className={className}
-    />
+    <span className={isFullWidth ? 'flex flex-col w-full' : 'inline-flex flex-col'}>
+      <input
+        id={id}
+        type="text"
+        inputMode={allowDecimal ? 'decimal' : 'numeric'}
+        value={displayedText}
+        placeholder={placeholder}
+        required={required}
+        aria-label={ariaLabel}
+        aria-invalid={Boolean(rangeError)}
+        title={rangeError || undefined}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onChange={handleChange}
+        className={inputClassName}
+      />
+      {rangeError && (
+        <span
+          role="alert"
+          className="text-[11px] font-medium text-red-600 dark:text-red-400 mt-0.5 leading-tight"
+        >
+          {rangeError} (wird beim Verlassen angepasst)
+        </span>
+      )}
+    </span>
   );
 };
 

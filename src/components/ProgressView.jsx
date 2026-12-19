@@ -12,6 +12,8 @@ import {
 import { useApp } from '../context/AppContext';
 import { aggregateDay, aggregateWeek, aggregateYear } from '../utils/progressAggregator';
 import MealTable from './MealTable';
+import NumericInput from './NumericInput';
+import { fmtDe } from '../utils/formatters';
 
 const ProgressView = () => {
   const {
@@ -22,6 +24,7 @@ const ProgressView = () => {
     phaseConfig,
     updateMealEntry,
     deleteMealEntry,
+    restoreMealEntry,
   } = useApp();
   const [granularity, setGranularity] = useState('week'); // 'day' | 'week' | 'year'
   const [selectedYear, setSelectedYear] = useState(() => Number(selectedDate.slice(0, 4)));
@@ -78,10 +81,14 @@ const ProgressView = () => {
             </button>
           ))}
           {granularity === 'year' && (
-            <input
-              type="number"
+            <NumericInput
+              allowDecimal={false}
+              min={2020}
+              max={2100}
+              fallbackValue={new Date().getFullYear()}
+              ariaLabel="Jahr"
               value={selectedYear}
-              onChange={(e) => setSelectedYear(Number(e.target.value) || new Date().getFullYear())}
+              onChange={(val) => setSelectedYear(Math.round(val) || new Date().getFullYear())}
               className="w-24 px-3 py-2 rounded-lg text-sm font-semibold bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600"
             />
           )}
@@ -110,6 +117,7 @@ const ProgressView = () => {
             deltaKcal={dayData.deltaKcal}
             onUpdateMeal={(mealId, updates) => updateMealEntry(selectedDate, mealId, updates)}
             onDeleteMeal={(mealId) => deleteMealEntry(selectedDate, mealId)}
+            onRestoreMeal={(meal) => restoreMealEntry(selectedDate, meal)}
             emptyMessage="Keine Einträge für diesen Tag."
           />
         </div>
@@ -140,7 +148,7 @@ const ProgressView = () => {
             <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
               <div className="text-xs font-semibold text-gray-500 uppercase">Wochen-Kompensation &amp; Protein</div>
               <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                Ø {weekData.avgProtein} g Protein
+                Ø {fmtDe(weekData.avgProtein)} g Protein
               </div>
               <div className="text-xs text-gray-500 mt-1">
                 {weekData.compensationOk
@@ -210,10 +218,10 @@ const ProgressView = () => {
                         {d.hasEntries ? formatDelta(d.deltaKcal) : '—'}
                       </td>
                       <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {d.totals.protein}g
+                        {fmtDe(d.totals.protein)}g
                       </td>
-                      <td className="px-4 py-2.5 text-right">{d.totals.carbs}g</td>
-                      <td className="px-4 py-2.5 text-right">{d.totals.fat}g</td>
+                      <td className="px-4 py-2.5 text-right">{fmtDe(d.totals.carbs)}g</td>
+                      <td className="px-4 py-2.5 text-right">{fmtDe(d.totals.fat)}g</td>
                     </tr>
                   ))}
                 </tbody>
@@ -279,10 +287,10 @@ const ProgressView = () => {
                         {m.loggedDays ? formatDelta(m.deltaKcal) : '—'}
                       </td>
                       <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400">
-                        {m.loggedDays ? `${m.avgProtein}g` : '—'}
+                        {m.loggedDays ? `${fmtDe(m.avgProtein)}g` : '—'}
                       </td>
-                      <td className="px-4 py-2.5 text-right">{m.loggedDays ? `${m.avgCarbs}g` : '—'}</td>
-                      <td className="px-4 py-2.5 text-right">{m.loggedDays ? `${m.avgFat}g` : '—'}</td>
+                      <td className="px-4 py-2.5 text-right">{m.loggedDays ? `${fmtDe(m.avgCarbs)}g` : '—'}</td>
+                      <td className="px-4 py-2.5 text-right">{m.loggedDays ? `${fmtDe(m.avgFat)}g` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,7 +298,7 @@ const ProgressView = () => {
                   <tr>
                     <td className="px-4 py-3">Jahres-Gesamt ({yearData.year})</td>
                     <td className="px-4 py-3 text-right">{yearData.totalLoggedDays}</td>
-                    <td className="px-4 py-3 text-right">—</td>
+                    <td className="px-4 py-3 text-right">{yearData.totalTrainingDays ?? '—'}</td>
                     <td className="px-4 py-3 text-right">{yearData.avgKcalPerLoggedDay}</td>
                     <td className="px-4 py-3 text-right">{yearData.avgTargetPerLoggedDay}</td>
                     <td className="px-4 py-3 text-right">{formatDelta(yearData.totalDeltaKcal)}</td>

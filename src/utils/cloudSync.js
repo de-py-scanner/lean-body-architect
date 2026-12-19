@@ -128,12 +128,16 @@ export const mergeRemotePayload = (remotePayload) => {
     if (!recipeMap.has(r.id)) recipeMap.set(r.id, r);
   });
 
-  // Merge Seca logs by id
+  // Merge Seca logs by id (ignore legacy dummy 'seca_initial')
   const secaMap = new Map();
-  (localData.secaLogs || []).forEach((s) => secaMap.set(s.id, s));
-  (remoteData.secaLogs || []).forEach((s) => {
-    if (!secaMap.has(s.id)) secaMap.set(s.id, s);
-  });
+  (localData.secaLogs || [])
+    .filter((s) => s.id !== 'seca_initial')
+    .forEach((s) => secaMap.set(s.id, s));
+  (remoteData.secaLogs || [])
+    .filter((s) => s.id !== 'seca_initial')
+    .forEach((s) => {
+      if (!secaMap.has(s.id)) secaMap.set(s.id, s);
+    });
 
   saveData({
     ...localData,

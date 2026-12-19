@@ -198,6 +198,16 @@ export const AppProvider = ({ children }) => {
     [persist]
   );
 
+  const deleteSecaMeasurement = useCallback(
+    (secaId) => {
+      persist((prev) => ({
+        ...prev,
+        secaLogs: (prev.secaLogs || []).filter((s) => s.id !== secaId),
+      }));
+    },
+    [persist]
+  );
+
   const saveCustomFood = useCallback(
     (food) => {
       persist((prev) => {
@@ -304,6 +314,7 @@ export const AppProvider = ({ children }) => {
         updateBiometrics,
         updatePhaseConfig,
         addSecaMeasurement,
+        deleteSecaMeasurement,
         saveCustomFood,
         deleteCustomFood,
         toggleFoodFavorite,

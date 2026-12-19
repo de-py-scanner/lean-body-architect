@@ -55,16 +55,7 @@ const getInitialData = () => {
     dailyLogs: {},
     customFoods: [...DEFAULT_FOOD_LIBRARY],
     recipes: [...DEFAULT_RECIPES],
-    secaLogs: [
-      {
-        id: 'seca_initial',
-        date: today,
-        weight: DEFAULT_BIOMETRICS.weight,
-        bfPct: DEFAULT_BIOMETRICS.bfPct,
-        smm: DEFAULT_BIOMETRICS.smm,
-        notes: 'Initiale Seca-Referenzmessung',
-      },
-    ],
+    secaLogs: [],
   };
 };
 
@@ -88,7 +79,9 @@ export const loadData = () => {
         ? parsed.customFoods
         : initial.customFoods,
       recipes: Array.isArray(parsed.recipes) ? parsed.recipes : initial.recipes,
-      secaLogs: Array.isArray(parsed.secaLogs) ? parsed.secaLogs : initial.secaLogs,
+      secaLogs: Array.isArray(parsed.secaLogs)
+        ? parsed.secaLogs.filter((s) => s.id !== 'seca_initial')
+        : [],
     };
   } catch {
     return getInitialData();

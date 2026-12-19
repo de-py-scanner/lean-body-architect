@@ -19,6 +19,7 @@ const ProfileTdee = () => {
     updateBiometrics,
     updatePhaseConfig,
     addSecaMeasurement,
+    deleteSecaMeasurement,
   } = useApp();
 
   const [secaForm, setSecaForm] = useState({
@@ -469,18 +470,37 @@ const ProfileTdee = () => {
                 <th className="px-3 py-2 text-right">KFA</th>
                 <th className="px-3 py-2 text-right">SMM</th>
                 <th className="px-3 py-2">Notizen</th>
+                <th className="px-3 py-2 text-right">Aktion</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
-              {secaLogs.map((s) => (
-                <tr key={s.id}>
-                  <td className="px-3 py-2 font-semibold">{s.date}</td>
-                  <td className="px-3 py-2 text-right">{fmtDe(s.weight)} kg</td>
-                  <td className="px-3 py-2 text-right">{fmtDe(s.bfPct)} %</td>
-                  <td className="px-3 py-2 text-right">{fmtDe(s.smm)} kg</td>
-                  <td className="px-3 py-2 text-gray-500">{s.notes}</td>
+              {secaLogs.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="px-3 py-5 text-center text-gray-500 dark:text-gray-400">
+                    Noch keine Seca-Messungen geloggt.
+                  </td>
                 </tr>
-              ))}
+              ) : (
+                secaLogs.map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-3 py-2 font-semibold">{s.date}</td>
+                    <td className="px-3 py-2 text-right">{fmtDe(s.weight)} kg</td>
+                    <td className="px-3 py-2 text-right">{fmtDe(s.bfPct)} %</td>
+                    <td className="px-3 py-2 text-right">{fmtDe(s.smm)} kg</td>
+                    <td className="px-3 py-2 text-gray-500">{s.notes}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => deleteSecaMeasurement(s.id)}
+                        className="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 text-xs font-semibold"
+                        title="Messung löschen"
+                      >
+                        🗑️
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

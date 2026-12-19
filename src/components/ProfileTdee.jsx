@@ -4,9 +4,9 @@ import { calculateTDEE } from '../utils/tdeeEngine';
 import {
   PHASES,
   calculateDailyTargets,
-  validateCalorieDelta,
 } from '../utils/coachingEngine';
 import { getAllSomatotypes } from '../utils/somatotypes';
+import { getLocalDateKey } from '../utils/dateUtils';
 import NumericInput from './NumericInput';
 
 const fmtDe = (val) => (val === null || val === undefined ? '—' : String(val).replace('.', ','));
@@ -23,14 +23,12 @@ const ProfileTdee = () => {
   } = useApp();
 
   const [secaForm, setSecaForm] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: getLocalDateKey(),
     weight: biometrics.weight,
     bfPct: biometrics.bfPct,
     smm: biometrics.smm,
     notes: '',
   });
-
-  const [deltaWarning, setDeltaWarning] = useState('');
 
   const tdee = useMemo(() => calculateTDEE(biometrics), [biometrics]);
   const restTargets = useMemo(
@@ -48,22 +46,6 @@ const ProfileTdee = () => {
     e.preventDefault();
     addSecaMeasurement(secaForm);
     setSecaForm((prev) => ({ ...prev, notes: '' }));
-  };
-
-  const handleCustomDeltaChange = (val) => {
-    if (val === '') {
-      setDeltaWarning('');
-      updatePhaseConfig({ customDeltaKcal: null });
-      return;
-    }
-    const num = Number(val);
-    const check = validateCalorieDelta(num);
-    if (!check.allowed) {
-      setDeltaWarning(check.message);
-      return;
-    }
-    setDeltaWarning('');
-    updatePhaseConfig({ customDeltaKcal: num });
   };
 
   return (
@@ -204,10 +186,10 @@ const ProfileTdee = () => {
         )}
       </div>
 
-      {/* Phase & Macro-Priority Config */}
+      {/* Phase & Macro Config */}
       <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-gray-700 space-y-4">
         <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-          Body-Recomposition Phase &amp; Makro-Prioritäten
+          Body-Recomposition Phase &amp; Makros
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -215,7 +197,7 @@ const ProfileTdee = () => {
             <button
               key={p.id}
               type="button"
-              onClick={() => updatePhaseConfig({ phase: p.id, startDate: new Date().toISOString().split('T')[0] })}
+              onClick={() => updatePhaseConfig({ phase: p.id, startDate: getLocalDateKey() })}
               className={`p-4 rounded-xl text-left border-2 transition ${
                 phaseConfig.phase === p.id
                   ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-900/25'
@@ -246,10 +228,10 @@ const ProfileTdee = () => {
               }`}
             >
               <div className="font-bold text-sm text-gray-900 dark:text-white">
-                📊 Standard (Konstante Makro-Prio)
+                📊 Standard (Konstante Makros)
               </div>
               <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Prio 1 Protein fix, Prio 2 Fett konstant an allen Tagen, Prio 3 Restkalorien als Kohlenhydrate.
+                Protein fix, Fett konstant an allen Tagen, Restkalorien als Kohlenhydrate.
               </div>
             </button>
             <button
@@ -276,7 +258,6 @@ const ProfileTdee = () => {
             <table className="w-full text-sm text-left">
               <thead className="bg-gray-50 dark:bg-gray-700/60 text-xs uppercase text-gray-600 dark:text-gray-300">
                 <tr>
-                  <th className="px-4 py-3 w-28">Priorität</th>
                   <th className="px-4 py-3 text-emerald-700 dark:text-emerald-300">
                     🏋️ Trainingstag ({trainTargets.kcal} kcal)
                   </th>
@@ -287,9 +268,6 @@ const ProfileTdee = () => {
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
                 <tr>
-                  <td className="px-4 py-3 font-bold text-xs uppercase text-emerald-600 dark:text-emerald-400">
-                    Prio 1
-                  </td>
                   <td className="px-4 py-3">
                     <span className="font-bold">Protein: {trainTargets.protein} g</span>{' '}
                     <span className="text-xs text-gray-500">
@@ -304,9 +282,6 @@ const ProfileTdee = () => {
                   </td>
                 </tr>
                 <tr className="bg-blue-50/30 dark:bg-blue-900/10">
-                  <td className="px-4 py-3 font-bold text-xs uppercase text-blue-600 dark:text-blue-400">
-                    Prio 2
-                  </td>
                   <td className="px-4 py-3">
                     <span className="font-bold text-emerald-700 dark:text-emerald-300">
                       Kohlenhydrate (High Carb): {trainTargets.carbs} g
@@ -325,9 +300,6 @@ const ProfileTdee = () => {
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-3 font-bold text-xs uppercase text-purple-600 dark:text-purple-400">
-                    Prio 3
-                  </td>
                   <td className="px-4 py-3">
                     <span className="font-bold">Fett (Low Fat): {trainTargets.fat} g</span>{' '}
                     <span className="text-xs text-gray-500">

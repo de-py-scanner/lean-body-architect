@@ -75,3 +75,12 @@ function doPost(e) {
     JSON.stringify({ status: 'ok', updatedAt: new Date().toISOString() })
   ).setMimeType(ContentService.MimeType.JSON);
 }
+
+function testDoPost() {
+  const mockEvent = {
+    postData: {
+      contents: JSON.stringify({ data: { dailyLogs: {} } })
+    }
+  };
+  Logger.log(doPost(mockEvent).getContent());
+}

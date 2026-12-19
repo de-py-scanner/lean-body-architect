@@ -7,6 +7,7 @@
  */
 
 import { calculateTDEE } from './tdeeEngine';
+import { getLocalDateKey } from './dateUtils';
 
 export const PHASES = {
   lean_bulk: {
@@ -53,7 +54,7 @@ export const PHASES = {
 export const DEFAULT_PHASE_CONFIG = {
   phase: 'cut',
   macroMode: 'carb_cycling', // 'standard' | 'carb_cycling'
-  startDate: new Date().toISOString().split('T')[0],
+  startDate: getLocalDateKey(),
   customDeltaKcal: null,
   proteinFactor: 2.15, // 81.5 * 2.15 ≈ 175g
   fatGramsStandard: 70,
@@ -170,7 +171,7 @@ export const calculateDailyTargets = ({
 /**
  * Calculate current day number inside active phase
  */
-export const getPhaseDayCount = (startDate, currentDate = new Date().toISOString().split('T')[0]) => {
+export const getPhaseDayCount = (startDate, currentDate = getLocalDateKey()) => {
   if (!startDate) return 1;
   const start = new Date(`${startDate}T00:00:00`);
   const current = new Date(`${currentDate}T00:00:00`);
@@ -247,7 +248,7 @@ export const evaluateCoachingRules = ({
   todayTargets,
   todaySteps,
   currentHour = new Date().getHours(),
-  dateKey = new Date().toISOString().split('T')[0],
+  dateKey = getLocalDateKey(),
 }) => {
   const alerts = [];
   const bfPct = Number(biometrics?.bfPct);
@@ -323,14 +324,24 @@ export const evaluateCoachingRules = ({
     });
   }
 
-  // NEAT Step-Coupling Alert
+  // NEAT Step-Coupling Alert (uses actual TDEE adjustment neatDeltaKcal anchored at 10,000 steps)
   const stepsBaseline = Number(biometrics?.stepsBaseline) || 10000;
   if (todaySteps !== null && todaySteps !== undefined && todaySteps > 0 && todaySteps < stepsBaseline) {
+    const actualDelta = todayTargets.tdee.neatDeltaKcal || 0;
+    const missingSteps = (stepsBaseline - todaySteps).toLocaleString('de-DE');
+    const baselineLabel = stepsBaseline.toLocaleString('de-DE');
+    const tdeeNote =
+      actualDelta < 0
+        ? `TDEE wurde automatisch um ${actualDelta} kcal korrigiert (Referenz: 10.000 Schritte).`
+        : actualDelta > 0
+        ? `TDEE liegt noch bei +${actualDelta} kcal über der 10.000-Schritte-Referenz.`
+        : 'TDEE entspricht exakt der 10.000-Schritte-Referenz (0 kcal Korrektur).';
+
     alerts.push({
       id: 'rule-neat-steps',
       type: 'info',
-      title: `NEAT unter Baseline (${todaySteps.toLocaleString('de-DE')} / ${stepsBaseline.toLocaleString('de-DE')} Schritte)`,
-      message: `TDEE wurde automatisch um -${todayTargets.tdee.neatPenaltyKcal} kcal korrigiert. Noch ${(stepsBaseline - todaySteps).toLocaleString('de-DE')} Schritte bis zur 10k-Baseline.`,
+      title: `NEAT unter Baseline (${todaySteps.toLocaleString('de-DE')} / ${baselineLabel} Schritte)`,
+      message: `${tdeeNote} Noch ${missingSteps} Schritte bis zu deiner ${baselineLabel}-Baseline.`,
     });
   }
 

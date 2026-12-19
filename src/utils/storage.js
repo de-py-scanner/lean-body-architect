@@ -5,6 +5,7 @@
 
 import { DEFAULT_BIOMETRICS } from './tdeeEngine';
 import { DEFAULT_PHASE_CONFIG } from './coachingEngine';
+import { getLocalDateKey } from './dateUtils';
 
 export const STORAGE_KEY = 'lba_app_data_v1';
 
@@ -47,7 +48,7 @@ export const DEFAULT_RECIPES = [
 ];
 
 const getInitialData = () => {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateKey();
   return {
     version: '1.0.0',
     biometrics: { ...DEFAULT_BIOMETRICS },
@@ -99,7 +100,7 @@ export const exportDataAsJson = () => {
   const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getLocalDateKey();
   link.href = url;
   link.download = `lean_body_architect_backup_${dateStr}.json`;
   document.body.appendChild(link);
@@ -139,7 +140,7 @@ export const exportLogsAsCsv = () => {
   const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getLocalDateKey();
   link.href = url;
   link.download = `lean_body_architect_logs_${dateStr}.csv`;
   document.body.appendChild(link);

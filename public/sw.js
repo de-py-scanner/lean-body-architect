@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lean-body-architect-v9';
+const CACHE_NAME = 'lean-body-architect-v10';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

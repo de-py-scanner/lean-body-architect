@@ -1,7 +1,7 @@
 /**
  * Hybrid Voice-to-Macros Meal Parser
  * 1. Gemini Mode (when user configures their own Gemini API Key in Settings):
- *    Uses gemini-2.5-flash with strict JSON schema output + local food/recipe context.
+ *    Uses gemini-3.5-flash (or auto-discovered Flash model) with strict JSON schema output + local food/recipe context.
  * 2. Local + Open Food Facts Fallback (free, zero API key required):
  *    Parses German spoken meal descriptions ("Frühstück: 250g Magerquark, 3 Eier und 1 Banane"),
  *    detects meal slot, converts German number words & piece units, matches local DB / recipes,
@@ -163,20 +163,20 @@ const GERMAN_NUMBERS = {
 };
 
 const DEFAULT_PIECE_WEIGHTS_G = [
-  { keyword: 'ei', grams: 60 },
-  { keyword: 'eier', grams: 60 },
-  { keyword: 'banane', grams: 120 },
-  { keyword: 'apfel', grams: 150 },
-  { keyword: 'scheibe', grams: 45 },
-  { keyword: 'brötchen', grams: 65 },
-  { keyword: 'scoop', grams: 30 },
-  { keyword: 'löffel', grams: 15 },
-  { keyword: 'esslöffel', grams: 15 },
-  { keyword: 'teelöffel', grams: 5 },
-  { keyword: 'becher', grams: 250 },
-  { keyword: 'packung', grams: 250 },
-  { keyword: 'whey', grams: 30 },
-  { keyword: 'shake', grams: 30 },
+  { regex: /\bei(er|ern)?\b/i, grams: 60 },
+  { regex: /\bhühnerei(er)?\b/i, grams: 60 },
+  { regex: /\bbananen?\b/i, grams: 120 },
+  { regex: /\bäpfel|\bapfel\b/i, grams: 150 },
+  { regex: /\bscheiben?\b/i, grams: 45 },
+  { regex: /\bbrötchen\b/i, grams: 65 },
+  { regex: /\bscoops?\b/i, grams: 30 },
+  { regex: /\besslöffel\b/i, grams: 15 },
+  { regex: /\bteelöffel\b/i, grams: 5 },
+  { regex: /\blöffel\b/i, grams: 15 },
+  { regex: /\bbecher\b/i, grams: 250 },
+  { regex: /\bpackung(en)?\b/i, grams: 250 },
+  { regex: /\bwhey\b/i, grams: 30 },
+  { regex: /\bshakes?\b/i, grams: 30 },
 ];
 
 const guessUnitGrams = (foodName, unit) => {
@@ -189,9 +189,9 @@ const guessUnitGrams = (foodName, unit) => {
   if (u === 'becher') return 250;
   if (u === 'scheibe' || u === 'scheiben') return 45;
 
-  const lowerName = (foodName || '').toLowerCase();
+  const name = String(foodName || '');
   for (const item of DEFAULT_PIECE_WEIGHTS_G) {
-    if (lowerName.includes(item.keyword)) return item.grams;
+    if (item.regex.test(name)) return item.grams;
   }
   return 100;
 };
@@ -203,14 +203,14 @@ export const splitTranscriptIntoClauses = (transcript) => {
   let cleaned = String(transcript || '')
     .replace(/\b(zum\s+)?(frühstück|mittagessen|mittag|abendessen|abendbrot|pre[\s-]?workout|post[\s-]?workout|snack)\s*(hatte ich|habe ich|gab es|gegessen|:|-)?/gi, ' ')
     .replace(/\b(ich habe|ich hatte|gegessen|getrunken|dazu noch|außerdem|noch|einen|eine|einem)\b/gi, (m) => {
-      // keep "eine/einen" if followed by food word without digit
-      if (/^(eine|einen)$/i.test(m)) return '1';
+      // Keep "eine/einen" as "1 " (with trailing space so it never glues to the next word like "1Banane")
+      if (/^(eine|einen)$/i.test(m)) return '1 ';
       return ' ';
     });
 
   return cleaned
     .split(/(?:,|;|\bund\b|\bplus\b|\bsowie\b|\+)/i)
-    .map((part) => part.replace(/^[\s:.\-]+|[\s:.\-]+$/g, '').trim())
+    .map((part) => part.replace(/^[\s:.-]+|[\s:.-]+$/g, '').trim())
     .filter((part) => part.length >= 2);
 };
 
@@ -360,7 +360,7 @@ export const parseVoiceMealLocal = async ({
 };
 
 /**
- * Gemini 2.5 Flash Structured JSON Meal Parser (BYOK)
+ * Gemini Structured JSON Meal Parser (BYOK, default: gemini-3.5-flash)
  */
 export const parseVoiceMealWithGemini = async ({
   transcript,

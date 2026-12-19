@@ -160,6 +160,30 @@ describe('Coaching & Macro-Priority Engine', () => {
     });
     expect(miniCutAlerts.some((a) => a.id === 'rule-minicut-complete')).toBe(true);
   });
+
+  it('reports actual NEAT TDEE delta (0 kcal) when steps equal 10k but baseline is 12k', () => {
+    const customBio = { ...DEFAULT_BIOMETRICS, stepsBaseline: 12000 };
+    const targets = calculateDailyTargets({
+      biometrics: customBio,
+      phaseConfig: { phase: 'cut' },
+      isTrainingDay: false,
+      steps: 10000,
+    });
+    const alerts = evaluateCoachingRules({
+      biometrics: customBio,
+      phaseConfig: { phase: 'cut', startDate: '2026-12-01' },
+      todayTotals: { kcal: 1500, protein: 175, carbs: 100, fat: 60 },
+      todayTargets: targets,
+      todaySteps: 10000,
+      currentHour: 14,
+      dateKey: '2026-12-17',
+    });
+    const neatAlert = alerts.find((a) => a.id === 'rule-neat-steps');
+    expect(neatAlert).toBeDefined();
+    expect(neatAlert.title).toContain('12.000');
+    expect(neatAlert.message).toContain('0 kcal Korrektur');
+    expect(neatAlert.message).not.toContain('-80 kcal');
+  });
 });
 
 describe('Day / Week / Year Progress Aggregator', () => {

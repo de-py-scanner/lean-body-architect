@@ -56,4 +56,31 @@ describe('Voice-to-Macros Parser', () => {
     expect(result.items[2].name).toContain('Banane');
     expect(result.items[2].kcal).toBe(107);
   });
+
+  it('handles "eine/einen" without gluing to the next word (fixes 1Banane bug)', async () => {
+    const mockOff = async () => [];
+    const clauses = splitTranscriptIntoClauses('Frühstück: drei Eier und eine Banane');
+    expect(clauses[1]).toMatch(/^1\s+Banane$/i);
+
+    const parsed = parseFoodClause(clauses[1]);
+    expect(parsed.quantity).toBe(1);
+    expect(parsed.foodQuery).toBe('Banane');
+    expect(parsed.estimatedGrams).toBe(120);
+
+    const result = await parseVoiceMealLocal({
+      transcript: 'Snack: eine Banane',
+      customFoods: DEFAULT_FOOD_LIBRARY,
+      searchOffFn: mockOff,
+    });
+    expect(result.items[0].name).toContain('Banane');
+    expect(result.items[0].grams).toBe(120);
+  });
+
+  it('uses word boundaries for piece weights so "ei" never matches Reis, Fleisch or Eis', () => {
+    expect(parseFoodClause('1 Ei').estimatedGrams).toBe(60);
+    expect(parseFoodClause('2 Eier').estimatedGrams).toBe(120);
+    expect(parseFoodClause('1 Reis').estimatedGrams).toBe(100);
+    expect(parseFoodClause('1 Fleisch').estimatedGrams).toBe(100);
+    expect(parseFoodClause('1 Eis').estimatedGrams).toBe(100);
+  });
 });

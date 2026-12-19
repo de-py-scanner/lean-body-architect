@@ -38,16 +38,14 @@ const FoodLogger = () => {
   const [voiceWarning, setVoiceWarning] = useState('');
   const [voiceItems, setVoiceItems] = useState([]);
   const recognitionRef = useRef(null);
+  const transcriptRef = useRef('');
+  const analyzeOnStopRef = useRef(false);
 
   const hasGeminiKey = Boolean(loadGeminiApiKey());
   const activeGeminiModel = loadGeminiModel();
   const speechSupported =
     typeof window !== 'undefined' &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-
-  useEffect(() => {
-    if (loggerInitialTab) setTab(loggerInitialTab);
-  }, [loggerInitialTab]);
 
   useEffect(() => {
     return () => {
@@ -114,11 +112,9 @@ const FoodLogger = () => {
     }
 
     if (isListening) {
+      analyzeOnStopRef.current = true;
       recognitionRef.current?.stop();
       setIsListening(false);
-      if (transcript.trim()) {
-        analyzeTranscript(transcript);
-      }
       return;
     }
 
@@ -129,6 +125,8 @@ const FoodLogger = () => {
     recognition.interimResults = true;
 
     let finalTranscript = '';
+    transcriptRef.current = '';
+    analyzeOnStopRef.current = false;
 
     recognition.onresult = (event) => {
       let interim = '';
@@ -140,10 +138,13 @@ const FoodLogger = () => {
           interim += piece;
         }
       }
-      setTranscript(`${finalTranscript}${interim}`.trim());
+      const combined = `${finalTranscript}${interim}`.trim();
+      transcriptRef.current = combined;
+      setTranscript(combined);
     };
 
     recognition.onerror = (event) => {
+      analyzeOnStopRef.current = false;
       setIsListening(false);
       if (event.error !== 'no-speech' && event.error !== 'aborted') {
         setError(`Mikrofon-Fehler: ${event.error}. Bitte Mikrofon-Berechtigung in Chrome erlauben.`);
@@ -152,6 +153,13 @@ const FoodLogger = () => {
 
     recognition.onend = () => {
       setIsListening(false);
+      if (analyzeOnStopRef.current) {
+        analyzeOnStopRef.current = false;
+        const latest = transcriptRef.current.trim();
+        if (latest) {
+          analyzeTranscript(latest);
+        }
+      }
     };
 
     recognitionRef.current = recognition;
@@ -198,6 +206,7 @@ const FoodLogger = () => {
     });
     const count = voiceItems.length;
     setVoiceItems([]);
+    transcriptRef.current = '';
     setTranscript('');
     flashFeedback(`✅ ${count} Lebensmittel für "${mealSlot}" (${selectedDate}) geloggt!`);
   };
@@ -408,7 +417,10 @@ const FoodLogger = () => {
               <textarea
                 rows="3"
                 value={transcript}
-                onChange={(e) => setTranscript(e.target.value)}
+                onChange={(e) => {
+                  transcriptRef.current = e.target.value;
+                  setTranscript(e.target.value);
+                }}
                 placeholder="Hier erscheint dein gesprochener Text (oder direkt eintippen, z. B. 'Frühstück: 3 Eier, 250g Magerquark und 30g Whey')..."
                 className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 text-sm"
               />

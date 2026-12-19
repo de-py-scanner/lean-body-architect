@@ -39,7 +39,6 @@ const Dashboard = () => {
     updateMealEntry,
     deleteMealEntry,
     updatePhaseConfig,
-    setView,
     openLogger,
   } = useApp();
 
@@ -149,21 +148,21 @@ const Dashboard = () => {
           colorClass={daySummary.remainingKcal < 0 ? 'bg-red-500' : 'bg-blue-600'}
         />
         <MacroBar
-          label="Prio 1: Protein"
+          label="Protein"
           current={daySummary.totals.protein}
           target={daySummary.targets.protein}
           unit="g"
           colorClass="bg-emerald-500"
         />
         <MacroBar
-          label="Prio 3: Kohlenhydrate"
+          label="Kohlenhydrate"
           current={daySummary.totals.carbs}
           target={daySummary.targets.carbs}
           unit="g"
           colorClass="bg-amber-500"
         />
         <MacroBar
-          label="Prio 2: Fett"
+          label="Fett"
           current={daySummary.totals.fat}
           target={daySummary.targets.fat}
           unit="g"

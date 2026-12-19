@@ -4,14 +4,9 @@
  */
 
 import { calculateDailyTargets } from './coachingEngine';
+import { formatDateKey } from './dateUtils';
 
-export const formatDateKey = (date) => {
-  const d = typeof date === 'string' ? new Date(`${date}T00:00:00`) : new Date(date);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+export { formatDateKey };
 
 export const sumMeals = (meals = []) =>
   meals.reduce(

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 
 const formatForDisplay = (val) => {
   if (val === null || val === undefined || val === '') return '';
@@ -9,7 +9,7 @@ const formatForDisplay = (val) => {
  * Locale-friendly numeric input:
  * - Never snaps to 0 while clearing (fixes "085" bug)
  * - Accepts both German comma (,) and dot (.) as decimal separator
- * - Displays consistent German decimal comma on blur
+ * - Displays consistent German decimal comma when blurred
  */
 const NumericInput = ({
   value,
@@ -22,18 +22,18 @@ const NumericInput = ({
   placeholder = '',
   required = false,
 }) => {
-  const [text, setText] = useState(() => formatForDisplay(value));
+  const [draftText, setDraftText] = useState('');
   const [focused, setFocused] = useState(false);
 
-  useEffect(() => {
-    if (!focused) {
-      setText(formatForDisplay(value));
-    }
-  }, [value, focused]);
+  const displayedText = focused ? draftText : formatForDisplay(value);
+
+  const handleFocus = () => {
+    setDraftText(formatForDisplay(value));
+    setFocused(true);
+  };
 
   const handleChange = (e) => {
     const raw = e.target.value;
-    // Allow digits, optional single comma or dot (if decimals enabled), and optional leading minus if min < 0
     const pattern = allowDecimal
       ? min !== null && min < 0
         ? /^-?\d*[.,]?\d*$/
@@ -43,7 +43,7 @@ const NumericInput = ({
       : /^\d*$/;
 
     if (!pattern.test(raw)) return;
-    setText(raw);
+    setDraftText(raw);
 
     if (raw === '' || raw === '-' || raw === ',' || raw === '.') return;
 
@@ -56,13 +56,11 @@ const NumericInput = ({
   };
 
   const handleBlur = () => {
-    setFocused(false);
-    const normalized = text.replace(',', '.').trim();
+    const normalized = draftText.replace(',', '.').trim();
     const parsed = Number(normalized);
+    setFocused(false);
 
     if (normalized === '' || Number.isNaN(parsed)) {
-      const next = fallbackValue !== null ? fallbackValue : value;
-      setText(formatForDisplay(next));
       if (fallbackValue !== null) onChange(fallbackValue);
       return;
     }
@@ -71,17 +69,16 @@ const NumericInput = ({
     if (min !== null && clamped < min) clamped = min;
     if (max !== null && clamped > max) clamped = max;
     onChange(clamped);
-    setText(formatForDisplay(clamped));
   };
 
   return (
     <input
       type="text"
       inputMode={allowDecimal ? 'decimal' : 'numeric'}
-      value={text}
+      value={displayedText}
       placeholder={placeholder}
       required={required}
-      onFocus={() => setFocused(true)}
+      onFocus={handleFocus}
       onBlur={handleBlur}
       onChange={handleChange}
       className={className}

@@ -8,6 +8,7 @@
  */
 
 import { loadData, saveData } from './storage';
+import { getLocalDateKey } from './dateUtils';
 
 const SYNC_CONFIG_KEY = 'lba_cloud_sync_config';
 
@@ -260,7 +261,7 @@ const syncWithGitHubGist = async (config) => {
 const triggerDeviceAutoBackup = async () => {
   const payload = buildSyncPayload();
   const jsonString = JSON.stringify(payload.data, null, 2);
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getLocalDateKey();
   const fileName = `lean_body_architect_${dateStr}.json`;
 
   if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {

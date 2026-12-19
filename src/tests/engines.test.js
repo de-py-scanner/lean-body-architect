@@ -115,6 +115,113 @@ describe('Coaching & Macro-Priority Engine', () => {
     expect(byFactor.protein).toBe(12);
   });
 
+  it('skips gram scaling without base grams and avoids nested factor labels', () => {
+    const noGrams = { name: 'Bowl', grams: null, amountLabel: '1 Portion', kcal: 400, protein: 30, carbs: 40, fat: 10 };
+    const skipped = scaleMealPortion(noGrams, { newGrams: 150 });
+    expect(skipped.scalingSkipped).toBe(true);
+    expect(skipped.amountLabel).toBe('1 Portion');
+    expect(skipped.grams).toBeNull();
+    expect(skipped.kcal).toBe(400);
+    expect(skipped.protein).toBe(30);
+
+    const half = scaleMealPortion(noGrams, { factor: 0.5 });
+    expect(half.amountLabel).toBe('0.5× (1 Portion)');
+    expect(half.kcal).toBe(200);
+
+    const quarter = scaleMealPortion(half, { factor: 0.5 });
+    expect(quarter.amountLabel).toBe('0.25× (1 Portion)');
+    expect(quarter.amountLabel).not.toContain('0.5× (0.5×');
+    expect(quarter.kcal).toBe(100);
+
+    const backToHalf = scaleMealPortion(quarter, { factor: 2 });
+    expect(backToHalf.amountLabel).toBe('0.5× (1 Portion)');
+    const backToFull = scaleMealPortion(backToHalf, { factor: 2 });
+    expect(backToFull.amountLabel).toBe('1 Portion');
+
+    const preWrappedComma = { name: 'Suppe', grams: null, amountLabel: '0,5× (1 Schüssel)', kcal: 200, protein: 10, carbs: 20, fat: 5 };
+    const quarterComma = scaleMealPortion(preWrappedComma, { factor: 0.5 });
+    expect(quarterComma.amountLabel).toBe('0.25× (1 Schüssel)');
+    expect(quarterComma.kcal).toBe(100);
+  });
+
+  it('honors customDeltaKcal symmetrically across all phases and clamps below +500 kcal', () => {
+    const bulkMaintRest = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'lean_bulk', customDeltaKcal: 0 },
+      isTrainingDay: false,
+    });
+    const bulkMaintTrain = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'lean_bulk', customDeltaKcal: 0 },
+      isTrainingDay: true,
+    });
+    expect(bulkMaintRest.kcal).toBe(2350);
+    expect(bulkMaintTrain.kcal).toBe(2650);
+    expect(bulkMaintRest.plannedDelta).toBe(0);
+    expect(bulkMaintTrain.plannedDelta).toBe(0);
+
+    const customCutRest = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', customDeltaKcal: -300 },
+      isTrainingDay: false,
+    });
+    const customCutTrain = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', customDeltaKcal: -300 },
+      isTrainingDay: true,
+    });
+    expect(customCutRest.kcal).toBe(2050);
+    expect(customCutTrain.kcal).toBe(2350);
+    expect(customCutRest.plannedDelta).toBe(-300);
+
+    const customMiniCut = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'mini_cut', customDeltaKcal: -600 },
+      isTrainingDay: false,
+    });
+    expect(customMiniCut.kcal).toBe(1750);
+    expect(customMiniCut.plannedDelta).toBe(-600);
+
+    const clampedBulk = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'lean_bulk', customDeltaKcal: 650 },
+      isTrainingDay: false,
+    });
+    expect(clampedBulk.plannedDelta).toBe(499);
+    const clampedCut = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', customDeltaKcal: 700 },
+      isTrainingDay: true,
+    });
+    expect(clampedCut.plannedDelta).toBe(499);
+  });
+
+  it('enforces 2.0 g/kg protein floor in mini_cut and allows down to 1.6 g/kg elsewhere', () => {
+    const expectedMin = Math.round(DEFAULT_BIOMETRICS.weight * 2.0);
+    const miniCutLowP = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'mini_cut', proteinFactor: 1.5 },
+      isTrainingDay: false,
+    });
+    expect(miniCutLowP.proteinMin).toBe(expectedMin);
+    expect(miniCutLowP.protein).toBe(expectedMin);
+
+    const cutCustomP = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', proteinFactor: 1.8 },
+      isTrainingDay: false,
+    });
+    expect(cutCustomP.proteinMin).toBe(expectedMin);
+    expect(cutCustomP.protein).toBe(Math.round(DEFAULT_BIOMETRICS.weight * 1.8));
+
+    const cutVeryLowP = calculateDailyTargets({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', proteinFactor: 1.2 },
+      isTrainingDay: false,
+    });
+    expect(cutVeryLowP.protein).toBe(Math.round(DEFAULT_BIOMETRICS.weight * 1.6));
+  });
+
   it('triggers Coaching Rules for Seca thresholds, Mini-Cut limit, and Evening Protein Gap', () => {
     const targets = calculateDailyTargets({
       biometrics: DEFAULT_BIOMETRICS,
@@ -136,6 +243,23 @@ describe('Coaching & Macro-Priority Engine', () => {
     expect(alerts.some((a) => a.id === 'rule-lean-bulk-ready')).toBe(true);
     expect(alerts.some((a) => a.id === 'rule-protein-filler')).toBe(true);
 
+    // German decimal formatting in alert messages and titles
+    const leanBulkAlert = alerts.find((a) => a.id === 'rule-lean-bulk-ready');
+    expect(leanBulkAlert.message).toContain('11,3%');
+    expect(leanBulkAlert.message).toContain('35,49 kg');
+
+    const decimalGapAlerts = evaluateCoachingRules({
+      biometrics: DEFAULT_BIOMETRICS,
+      phaseConfig: { phase: 'cut', startDate: '2026-12-01' },
+      todayTotals: { kcal: 1500, protein: 120.5, carbs: 130, fat: 55 },
+      todayTargets: targets,
+      todaySteps: 10500,
+      currentHour: 20,
+      dateKey: '2026-12-17',
+    });
+    const fillerAlert = decimalGapAlerts.find((a) => a.id === 'rule-protein-filler');
+    expect(fillerAlert.title).toContain('54,5 g');
+
     // Rule 2: Partitioning warning at >= 15% BF
     const highBfAlerts = evaluateCoachingRules({
       biometrics: { ...DEFAULT_BIOMETRICS, bfPct: 15.2 },
@@ -146,7 +270,9 @@ describe('Coaching & Macro-Priority Engine', () => {
       currentHour: 14,
       dateKey: '2026-12-17',
     });
-    expect(highBfAlerts.some((a) => a.id === 'rule-partitioning-warning')).toBe(true);
+    const partitioningAlert = highBfAlerts.find((a) => a.id === 'rule-partitioning-warning');
+    expect(partitioningAlert).toBeDefined();
+    expect(partitioningAlert.message).toContain('15,2%');
 
     // Rule 3: Mini-Cut 28-day hard limit
     const miniCutAlerts = evaluateCoachingRules({

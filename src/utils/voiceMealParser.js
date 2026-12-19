@@ -24,7 +24,11 @@ export const loadGeminiModel = () => {
 
 export const saveGeminiModel = (model) => {
   const clean = String(model || '').trim() || DEFAULT_GEMINI_MODEL;
-  localStorage.setItem(GEMINI_MODEL_STORAGE, clean);
+  try {
+    localStorage.setItem(GEMINI_MODEL_STORAGE, clean);
+  } catch {
+    // ignore storage errors in restricted or non-browser environments
+  }
   return clean;
 };
 
@@ -48,9 +52,11 @@ export const saveGeminiApiKey = (apiKey) => {
 
 const discoverAvailableFlashModel = async (key) => {
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
-    );
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: {
+        'x-goog-api-key': key,
+      },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     const models = (data.models || [])
@@ -73,6 +79,36 @@ const discoverAvailableFlashModel = async (key) => {
 };
 
 /**
+ * Shared Gemini generateContent request with header-based auth and 404 model auto-discovery fallback
+ */
+const requestGeminiGenerate = async (key, modelName, body) => {
+  let activeModel = String(modelName || '').trim() || DEFAULT_GEMINI_MODEL;
+
+  const postGenerate = async (targetModel) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+    return fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key,
+      },
+      body: JSON.stringify(body),
+    });
+  };
+
+  let res = await postGenerate(activeModel);
+  if (res.status === 404) {
+    const discovered = await discoverAvailableFlashModel(key);
+    if (discovered && discovered !== activeModel) {
+      activeModel = saveGeminiModel(discovered);
+      res = await postGenerate(activeModel);
+    }
+  }
+
+  return { res, model: activeModel };
+};
+
+/**
  * Live connectivity test for a user's Gemini API key (default: gemini-3.5-flash)
  * Auto-discovers an available Flash model if the configured slug returns 404.
  */
@@ -83,27 +119,13 @@ export const testGeminiApiKey = async (apiKey, modelOverride = null) => {
   }
   let activeModel = (modelOverride || loadGeminiModel()).trim() || DEFAULT_GEMINI_MODEL;
 
-  const tryModel = async (modelName) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(key)}`;
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Antworte nur mit OK.' }] }],
-        generationConfig: { maxOutputTokens: 8, temperature: 0 },
-      }),
-    });
-  };
-
   try {
-    let res = await tryModel(activeModel);
-    if (res.status === 404) {
-      const discovered = await discoverAvailableFlashModel(key);
-      if (discovered && discovered !== activeModel) {
-        activeModel = saveGeminiModel(discovered);
-        res = await tryModel(activeModel);
-      }
-    }
+    const result = await requestGeminiGenerate(key, activeModel, {
+      contents: [{ parts: [{ text: 'Antworte nur mit OK.' }] }],
+      generationConfig: { maxOutputTokens: 8, temperature: 0 },
+    });
+    activeModel = result.model;
+    const res = result.res;
 
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
@@ -421,18 +443,12 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in diesem Schema:
   ]
 }`;
 
-  const activeModel = loadGeminiModel();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(key)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-      },
-    }),
+  const { res, model: activeModel } = await requestGeminiGenerate(key, loadGeminiModel(), {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+    },
   });
 
   if (!res.ok) {

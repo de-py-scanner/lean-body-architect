@@ -159,6 +159,7 @@ export const aggregateYear = (year, dailyLogs, biometrics, phaseConfig) => {
   });
 
   const totalLoggedDays = months.reduce((s, m) => s + m.loggedDays, 0);
+  const totalTrainingDays = months.reduce((s, m) => s + m.trainingDays, 0);
   const totalKcal = months.reduce((s, m) => s + m.totalKcal, 0);
   const totalTargetKcal = months.reduce((s, m) => s + m.totalTargetKcal, 0);
 
@@ -166,6 +167,7 @@ export const aggregateYear = (year, dailyLogs, biometrics, phaseConfig) => {
     year: targetYear,
     months,
     totalLoggedDays,
+    totalTrainingDays,
     totalKcal,
     totalTargetKcal,
     totalDeltaKcal: totalKcal - totalTargetKcal,

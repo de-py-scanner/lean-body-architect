@@ -47,6 +47,20 @@ export const DEFAULT_RECIPES = [
   },
 ];
 
+export const EMPTY_DELETED_IDS = {
+  meals: [],
+  customFoods: [],
+  recipes: [],
+  secaLogs: [],
+};
+
+const normalizeDeletedIds = (raw) => ({
+  meals: Array.isArray(raw?.meals) ? [...new Set(raw.meals.filter(Boolean))] : [],
+  customFoods: Array.isArray(raw?.customFoods) ? [...new Set(raw.customFoods.filter(Boolean))] : [],
+  recipes: Array.isArray(raw?.recipes) ? [...new Set(raw.recipes.filter(Boolean))] : [],
+  secaLogs: Array.isArray(raw?.secaLogs) ? [...new Set(raw.secaLogs.filter(Boolean))] : [],
+});
+
 const getInitialData = () => {
   const today = getLocalDateKey();
   return {
@@ -57,6 +71,12 @@ const getInitialData = () => {
     customFoods: [...DEFAULT_FOOD_LIBRARY],
     recipes: [...DEFAULT_RECIPES],
     secaLogs: [],
+    deletedIds: {
+      meals: [],
+      customFoods: [],
+      recipes: [],
+      secaLogs: [],
+    },
   };
 };
 
@@ -83,6 +103,7 @@ export const loadData = () => {
       secaLogs: Array.isArray(parsed.secaLogs)
         ? parsed.secaLogs.filter((s) => s.id !== 'seca_initial')
         : [],
+      deletedIds: normalizeDeletedIds(parsed.deletedIds),
     };
   } catch {
     return getInitialData();
@@ -109,10 +130,12 @@ export const exportDataAsJson = () => {
   URL.revokeObjectURL(url);
 };
 
+const formatDeDecimal = (value) => (Number(value) || 0).toFixed(1).replace('.', ',');
+
 export const exportLogsAsCsv = () => {
   const data = loadData();
   const headers = ['Date', 'DayType', 'Steps', 'MealSlot', 'Food', 'Amount', 'kcal', 'Protein_g', 'Carbs_g', 'Fat_g'];
-  const rows = [headers.join(',')];
+  const rows = [headers.join(';')];
 
   Object.keys(data.dailyLogs || {})
     .sort()
@@ -130,14 +153,14 @@ export const exportLogsAsCsv = () => {
           safeName,
           safeAmt,
           Math.round(m.kcal || 0),
-          Number((m.protein || 0).toFixed(1)),
-          Number((m.carbs || 0).toFixed(1)),
-          Number((m.fat || 0).toFixed(1)),
-        ].join(','));
+          formatDeDecimal(m.protein),
+          formatDeDecimal(m.carbs),
+          formatDeDecimal(m.fat),
+        ].join(';'));
       });
     });
 
-  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob([`\uFEFF${rows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   const dateStr = getLocalDateKey();
@@ -154,9 +177,21 @@ export const importDataFromJson = (jsonString) => {
   if (!parsed || typeof parsed !== 'object' || !parsed.biometrics) {
     throw new Error('Ungültiges Backup-Format für Lean Body Architect.');
   }
+  const initial = getInitialData();
   const merged = {
-    ...getInitialData(),
+    ...initial,
     ...parsed,
+    biometrics: { ...initial.biometrics, ...(parsed.biometrics || {}) },
+    phaseConfig: { ...initial.phaseConfig, ...(parsed.phaseConfig || {}) },
+    dailyLogs: parsed.dailyLogs || {},
+    customFoods: Array.isArray(parsed.customFoods) && parsed.customFoods.length > 0
+      ? parsed.customFoods
+      : initial.customFoods,
+    recipes: Array.isArray(parsed.recipes) ? parsed.recipes : initial.recipes,
+    secaLogs: Array.isArray(parsed.secaLogs)
+      ? parsed.secaLogs.filter((s) => s.id !== 'seca_initial')
+      : [],
+    deletedIds: normalizeDeletedIds(parsed.deletedIds),
   };
   saveData(merged);
   return merged;
